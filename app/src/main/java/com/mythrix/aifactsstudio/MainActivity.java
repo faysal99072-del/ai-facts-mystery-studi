@@ -16,7 +16,6 @@ import java.io.*;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.regex.*;
 
 public class MainActivity extends Activity {
 
@@ -27,35 +26,28 @@ public class MainActivity extends Activity {
     ExecutorService executor = Executors.newSingleThreadExecutor();
 
     int dp(int v) {
-        return (int)(v * getResources()
-            .getDisplayMetrics().density + 0.5f);
+        return (int)(v * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
-                int result = tts.setLanguage(
-                    new Locale("hi", "IN")
-                );
+                int result = tts.setLanguage(new Locale("hi", "IN"));
                 ttsReady = result != TextToSpeech.LANG_MISSING_DATA
                     && result != TextToSpeech.LANG_NOT_SUPPORTED;
             }
         });
-
         buildUI();
     }
 
     void buildUI() {
         ScrollView scroll = new ScrollView(this);
-
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(25), dp(20), dp(25));
         root.setBackgroundColor(Color.rgb(10, 18, 38));
-
         scroll.addView(root);
 
         TextView title = new TextView(this);
@@ -74,7 +66,6 @@ public class MainActivity extends Activity {
         root.addView(subtitle);
 
         addLabel("NOVEL URL");
-
         novelUrl = new EditText(this);
         novelUrl.setSingleLine(true);
         novelUrl.setHint("Paste novel chapter URL");
@@ -82,11 +73,9 @@ public class MainActivity extends Activity {
         novelUrl.setHintTextColor(Color.GRAY);
         novelUrl.setPadding(dp(12), dp(10), dp(12), dp(10));
         root.addView(novelUrl, params());
-
         addButton("LOAD CHAPTER", v -> loadChapter());
 
         addLabel("CHAPTER TEXT");
-
         chapterText = new EditText(this);
         chapterText.setHint("Loaded chapter text will appear here...");
         chapterText.setTextColor(Color.WHITE);
@@ -97,7 +86,6 @@ public class MainActivity extends Activity {
         root.addView(chapterText, params());
 
         addLabel("HINDI NARRATION");
-
         narrationText = new EditText(this);
         narrationText.setHint("Enter Roman Hindi narration here...");
         narrationText.setTextColor(Color.WHITE);
@@ -108,12 +96,14 @@ public class MainActivity extends Activity {
         root.addView(narrationText, params());
 
         addButton("SPEAK HINDI OFFLINE", v -> speak());
-
-        addButton("STOP VOICE", v -> {
-            if (tts != null) tts.stop();
-        });
-
+        addButton("STOP VOICE", v -> { if (tts != null) tts.stop(); });
         addButton("SAVE NARRATION", v -> saveFile());
+
+        addLabel("OFFLINE VIDEO EDITOR");
+        addButton("OPEN VIDEO CUTTER", v -> {
+            Intent editor = new Intent(this, OfflineVideoEditorActivity.class);
+            startActivity(editor);
+        });
 
         addButton("CLEAR ALL", v -> {
             chapterText.setText("");
@@ -122,18 +112,16 @@ public class MainActivity extends Activity {
         });
 
         TextView footer = new TextView(this);
-        footer.setText("MYTHRIX STUDIO • VERSION 2.0");
+        footer.setText("MYTHRIX STUDIO • VERSION 2.1");
         footer.setTextColor(Color.GRAY);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(25), 0, dp(10));
         root.addView(footer);
-
         setContentView(scroll);
     }
 
     LinearLayout.LayoutParams params() {
-        LinearLayout.LayoutParams p =
-            new LinearLayout.LayoutParams(-1, -2);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.setMargins(0, dp(5), 0, dp(12));
         return p;
     }
@@ -148,8 +136,7 @@ public class MainActivity extends Activity {
         root.addView(label);
     }
 
-    void addButton(String text,
-                   android.view.View.OnClickListener listener) {
+    void addButton(String text, android.view.View.OnClickListener listener) {
         Button b = new Button(this);
         b.setText(text);
         b.setAllCaps(false);
@@ -159,50 +146,31 @@ public class MainActivity extends Activity {
 
     void loadChapter() {
         String address = novelUrl.getText().toString().trim();
-
         if (!address.startsWith("https://")) {
-            Toast.makeText(this,
-                "Enter a valid HTTPS URL",
-                Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Enter a valid HTTPS URL", Toast.LENGTH_SHORT).show();
             return;
         }
-
         chapterText.setText("Loading chapter...");
-
         executor.execute(() -> {
             HttpURLConnection connection = null;
-
             try {
                 URL url = new URL(address);
                 connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(20000);
-                connection.setRequestProperty(
-                    "User-Agent", "Mozilla/5.0"
-                );
-
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0");
                 int response = connection.getResponseCode();
-
-                if (response != 200) {
-                    throw new Exception("HTTP error: " + response);
-                }
+                if (response != 200) throw new Exception("HTTP error: " + response);
 
                 BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(
-                        connection.getInputStream(), "UTF-8"
-                    )
-                );
-
+                    new InputStreamReader(connection.getInputStream(), "UTF-8"));
                 StringBuilder html = new StringBuilder();
                 String line;
-
                 while ((line = reader.readLine()) != null) {
                     html.append(line).append("\n");
-
                     if (html.length() > 1500000) break;
                 }
-
                 reader.close();
 
                 String clean = html.toString()
@@ -211,29 +179,20 @@ public class MainActivity extends Activity {
                     .replaceAll("(?i)<br\\s*/?>", "\n")
                     .replaceAll("(?i)</p>", "\n\n")
                     .replaceAll("(?s)<[^>]+>", " ")
-                    .replace("&nbsp;", " ")
-                    .replace("&amp;", "&")
-                    .replace("&quot;", "\"")
-                    .replace("&#39;", "'")
-                    .replace("&lt;", "<")
-                    .replace("&gt;", ">")
-                    .replaceAll("\\s+", " ")
-                    .trim();
-
-                String result = clean;
+                    .replace("&nbsp;", " ").replace("&amp;", "&")
+                    .replace("&quot;", "\"").replace("&#39;", "'")
+                    .replace("&lt;", "<").replace("&gt;", ">")
+                    .replaceAll("\\s+", " ").trim();
 
                 runOnUiThread(() -> {
-                    chapterText.setText(result);
-                    Toast.makeText(this,
-                        "Chapter loaded. Check extracted text.",
+                    chapterText.setText(clean);
+                    Toast.makeText(this, "Chapter loaded. Check extracted text.",
                         Toast.LENGTH_LONG).show();
                 });
-
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     chapterText.setText("");
-                    Toast.makeText(this,
-                        "Could not load chapter: " + e.getMessage(),
+                    Toast.makeText(this, "Could not load chapter: " + e.getMessage(),
                         Toast.LENGTH_LONG).show();
                 });
             } finally {
@@ -244,21 +203,15 @@ public class MainActivity extends Activity {
 
     void speak() {
         String text = narrationText.getText().toString().trim();
-
         if (text.isEmpty()) {
-            Toast.makeText(this,
-                "Enter Hindi narration first",
-                Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Enter Hindi narration first", Toast.LENGTH_SHORT).show();
             return;
         }
-
         if (!ttsReady) {
-            Toast.makeText(this,
-                "Hindi TTS voice is unavailable. Install Hindi voice data.",
+            Toast.makeText(this, "Hindi TTS voice is unavailable. Install Hindi voice data.",
                 Toast.LENGTH_LONG).show();
             return;
         }
-
         tts.stop();
         tts.setSpeechRate(0.92f);
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "MYTHRIX_TTS");
@@ -266,58 +219,37 @@ public class MainActivity extends Activity {
 
     void saveFile() {
         String text = narrationText.getText().toString().trim();
-
         if (text.isEmpty()) {
-            Toast.makeText(this,
-                "Nothing to save", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Nothing to save", Toast.LENGTH_SHORT).show();
             return;
         }
-
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.setType("text/plain");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_TITLE, "Mythrix_Narration.txt");
-
         startActivityForResult(intent, 101);
     }
 
     @Override
-    protected void onActivityResult(int requestCode,
-                                    int resultCode, Intent data) {
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-
-        if (requestCode == 101 && resultCode == RESULT_OK
-                && data != null) {
+        if (requestCode == 101 && resultCode == RESULT_OK && data != null) {
             try {
                 Uri uri = data.getData();
-
-                OutputStream output = getContentResolver()
-                    .openOutputStream(uri);
-
-                output.write(narrationText.getText().toString()
-                    .getBytes("UTF-8"));
-
+                OutputStream output = getContentResolver().openOutputStream(uri);
+                if (output == null) throw new IOException("Cannot open output file");
+                output.write(narrationText.getText().toString().getBytes("UTF-8"));
                 output.close();
-
-                Toast.makeText(this,
-                    "Narration saved successfully",
-                    Toast.LENGTH_LONG).show();
-
+                Toast.makeText(this, "Narration saved successfully", Toast.LENGTH_LONG).show();
             } catch (Exception e) {
-                Toast.makeText(this,
-                    "Save failed: " + e.getMessage(),
-                    Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Save failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
         }
     }
 
     @Override
     protected void onDestroy() {
-        if (tts != null) {
-            tts.stop();
-            tts.shutdown();
-        }
-
+        if (tts != null) { tts.stop(); tts.shutdown(); }
         executor.shutdownNow();
         super.onDestroy();
     }
