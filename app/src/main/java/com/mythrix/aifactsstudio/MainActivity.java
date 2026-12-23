@@ -4,67 +4,321 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.view.Gravity;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import android.widget.Toast;
+import android.view.View;
+import android.widget.*;
+import android.speech.tts.TextToSpeech;
+import android.content.Intent;
+import android.net.Uri;
+
+import java.net.URL;
+import java.net.HttpURLConnection;
+import java.io.*;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.*;
 
 public class MainActivity extends Activity {
-    private int dp(int value) {
-        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+
+    LinearLayout root;
+    EditText novelUrl, chapterText, narrationText;
+    TextToSpeech tts;
+    boolean ttsReady = false;
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+
+    int dp(int v) {
+        return (int)(v * getResources()
+            .getDisplayMetrics().density + 0.5f);
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        LinearLayout root = new LinearLayout(this);
+        tts = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                int result = tts.setLanguage(
+                    new Locale("hi", "IN")
+                );
+                ttsReady = result != TextToSpeech.LANG_MISSING_DATA
+                    && result != TextToSpeech.LANG_NOT_SUPPORTED;
+            }
+        });
+
+        buildUI();
+    }
+
+    void buildUI() {
+        ScrollView scroll = new ScrollView(this);
+
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(24), dp(36), dp(24), dp(24));
+        root.setPadding(dp(20), dp(25), dp(20), dp(25));
         root.setBackgroundColor(Color.rgb(10, 18, 38));
 
+        scroll.addView(root);
+
         TextView title = new TextView(this);
-        title.setText("AI FACTS MYSTERY STUDIO");
+        title.setText("MYTHRIX MANHWA AI STUDIO");
         title.setTextColor(Color.WHITE);
         title.setTextSize(23);
         title.setGravity(Gravity.CENTER);
         title.setTypeface(null, 1);
-        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Create stories, explore mysteries, and plan your next video.");
+        subtitle.setText("Novel Reader • Hindi Narration • Offline TTS");
         subtitle.setTextColor(Color.LTGRAY);
-        subtitle.setTextSize(15);
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, dp(12), 0, dp(28));
-        root.addView(subtitle, new LinearLayout.LayoutParams(-1, -2));
+        subtitle.setPadding(0, dp(10), 0, dp(25));
+        root.addView(subtitle);
 
-        addButton(root, "Create a script", "Script creation will be added in a future update.");
-        addButton(root, "My projects", "Project saving will be added in a future update.");
-        addButton(root, "Video studio", "Video rendering is not connected yet.");
-        addButton(root, "Settings", "Settings will be added in a future update.");
+        addLabel("NOVEL URL");
 
-        TextView note = new TextView(this);
-        note.setText("Starter version 1.0");
-        note.setTextColor(Color.GRAY);
-        note.setTextSize(12);
-        note.setPadding(0, dp(28), 0, 0);
-        root.addView(note);
+        novelUrl = new EditText(this);
+        novelUrl.setSingleLine(true);
+        novelUrl.setHint("Paste novel chapter URL");
+        novelUrl.setTextColor(Color.WHITE);
+        novelUrl.setHintTextColor(Color.GRAY);
+        novelUrl.setPadding(dp(12), dp(10), dp(12), dp(10));
+        root.addView(novelUrl, params());
 
-        setContentView(root);
+        addButton("LOAD CHAPTER", v -> loadChapter());
+
+        addLabel("CHAPTER TEXT");
+
+        chapterText = new EditText(this);
+        chapterText.setHint("Loaded chapter text will appear here...");
+        chapterText.setTextColor(Color.WHITE);
+        chapterText.setHintTextColor(Color.GRAY);
+        chapterText.setGravity(Gravity.TOP);
+        chapterText.setMinLines(7);
+        chapterText.setPadding(dp(12), dp(12), dp(12), dp(12));
+        root.addView(chapterText, params());
+
+        addLabel("HINDI NARRATION");
+
+        narrationText = new EditText(this);
+        narrationText.setHint("Enter Roman Hindi narration here...");
+        narrationText.setTextColor(Color.WHITE);
+        narrationText.setHintTextColor(Color.GRAY);
+        narrationText.setGravity(Gravity.TOP);
+        narrationText.setMinLines(7);
+        narrationText.setPadding(dp(12), dp(12), dp(12), dp(12));
+        root.addView(narrationText, params());
+
+        addButton("SPEAK HINDI OFFLINE", v -> speak());
+
+        addButton("STOP VOICE", v -> {
+            if (tts != null) tts.stop();
+        });
+
+        addButton("SAVE NARRATION", v -> saveFile());
+
+        addButton("CLEAR ALL", v -> {
+            chapterText.setText("");
+            narrationText.setText("");
+            novelUrl.setText("");
+        });
+
+        TextView footer = new TextView(this);
+        footer.setText("MYTHRIX STUDIO • VERSION 2.0");
+        footer.setTextColor(Color.GRAY);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(0, dp(25), 0, dp(10));
+        root.addView(footer);
+
+        setContentView(scroll);
     }
 
-    private void addButton(LinearLayout root, String label, String message) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setAllCaps(false);
-        button.setOnClickListener(v ->
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-        );
-        LinearLayout.LayoutParams params =
-            new LinearLayout.LayoutParams(-1, dp(54));
-        params.setMargins(0, 0, 0, dp(12));
-        root.addView(button, params);
+    LinearLayout.LayoutParams params() {
+        LinearLayout.LayoutParams p =
+            new LinearLayout.LayoutParams(-1, -2);
+        p.setMargins(0, dp(5), 0, dp(12));
+        return p;
+    }
+
+    void addLabel(String text) {
+        TextView label = new TextView(this);
+        label.setText(text);
+        label.setTextColor(Color.rgb(255, 190, 70));
+        label.setTextSize(13);
+        label.setTypeface(null, 1);
+        label.setPadding(0, dp(15), 0, dp(5));
+        root.addView(label);
+    }
+
+    void addButton(String text,
+                   android.view.View.OnClickListener listener) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setOnClickListener(listener);
+        root.addView(b, params());
+    }
+
+    void loadChapter() {
+        String address = novelUrl.getText().toString().trim();
+
+        if (!address.startsWith("https://")) {
+            Toast.makeText(this,
+                "Enter a valid HTTPS URL",
+                Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        chapterText.setText("Loading chapter...");
+
+        executor.execute(() -> {
+            HttpURLConnection connection = null;
+
+            try {
+                URL url = new URL(address);
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(20000);
+                connection.setRequestProperty(
+                    "User-Agent", "Mozilla/5.0"
+                );
+
+                int response = connection.getResponseCode();
+
+                if (response != 200) {
+                    throw new Exception("HTTP error: " + response);
+                }
+
+                BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(
+                        connection.getInputStream(), "UTF-8"
+                    )
+                );
+
+                StringBuilder html = new StringBuilder();
+                String line;
+
+                while ((line = reader.readLine()) != null) {
+                    html.append(line).append("\n");
+
+                    if (html.length() > 1500000) break;
+                }
+
+                reader.close();
+
+                String clean = html.toString()
+                    .replaceAll("(?is)<script.*?</script>", " ")
+                    .replaceAll("(?is)<style.*?</style>", " ")
+                    .replaceAll("(?i)<br\\s*/?>", "\n")
+                    .replaceAll("(?i)</p>", "\n\n")
+                    .replaceAll("(?s)<[^>]+>", " ")
+                    .replace("&nbsp;", " ")
+                    .replace("&amp;", "&")
+                    .replace("&quot;", "\"")
+                    .replace("&#39;", "'")
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replaceAll("\\s+", " ")
+                    .trim();
+
+                String result = clean;
+
+                runOnUiThread(() -> {
+                    chapterText.setText(result);
+                    Toast.makeText(this,
+                        "Chapter loaded. Check extracted text.",
+                        Toast.LENGTH_LONG).show();
+                });
+
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    chapterText.setText("");
+                    Toast.makeText(this,
+                        "Could not load chapter: " + e.getMessage(),
+                        Toast.LENGTH_LONG).show();
+                });
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        });
+    }
+
+    void speak() {
+        String text = narrationText.getText().toString().trim();
+
+        if (text.isEmpty()) {
+            Toast.makeText(this,
+                "Enter Hindi narration first",
+                Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (!ttsReady) {
+            Toast.makeText(this,
+                "Hindi TTS voice is unavailable. Install Hindi voice data.",
+                Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        tts.stop();
+        tts.setSpeechRate(0.92f);
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "MYTHRIX_TTS");
+    }
+
+    void saveFile() {
+        String text = narrationText.getText().toString().trim();
+
+        if (text.isEmpty()) {
+            Toast.makeText(this,
+                "Nothing to save", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.setType("text/plain");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.putExtra(Intent.EXTRA_TITLE, "Mythrix_Narration.txt");
+
+        startActivityForResult(intent, 101);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode,
+                                    int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == 101 && resultCode == RESULT_OK
+                && data != null) {
+            try {
+                Uri uri = data.getData();
+
+                OutputStream output = getContentResolver()
+                    .openOutputStream(uri);
+
+                output.write(narrationText.getText().toString()
+                    .getBytes("UTF-8"));
+
+                output.close();
+
+                Toast.makeText(this,
+                    "Narration saved successfully",
+                    Toast.LENGTH_LONG).show();
+
+            } catch (Exception e) {
+                Toast.makeText(this,
+                    "Save failed: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+        }
+
+        executor.shutdownNow();
+        super.onDestroy();
     }
 }
