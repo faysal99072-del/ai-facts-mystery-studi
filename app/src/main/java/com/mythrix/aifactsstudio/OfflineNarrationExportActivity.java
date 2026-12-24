@@ -8,6 +8,7 @@ import android.content.IntentFilter;
 import android.graphics.Color;
 import android.net.Uri;
 import android.media.MediaPlayer;
+import android.media.MediaMetadataRetriever;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -23,6 +24,9 @@ import android.widget.ArrayAdapter;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.SeekBar;
+import android.widget.ListView;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import java.io.File;
@@ -46,6 +50,26 @@ public class OfflineNarrationExportActivity extends Activity {
     private Button exportAudioButton;
     private File audioFile;
     private MediaPlayer libraryPlayer;
+    private SeekBar librarySeekBar;
+    private TextView libraryPlaybackTime;
+    private final Handler playbackHandler = new Handler(Looper.getMainLooper());
+    private boolean userSeekingPlayback = false;
+    private final Runnable playbackTick = new Runnable() {
+        @Override public void run() {
+            if (libraryPlayer != null && librarySeekBar != null && libraryPlaybackTime != null) {
+                try {
+                    if (libraryPlayer.isPlaying() && !userSeekingPlayback) {
+                        int position = libraryPlayer.getCurrentPosition();
+                        librarySeekBar.setMax(Math.max(1, libraryPlayer.getDuration()));
+                        librarySeekBar.setProgress(position);
+                        libraryPlaybackTime.setText(formatClock(position) + " / " +
+                            formatClock(libraryPlayer.getDuration()));
+                    }
+                    playbackHandler.postDelayed(this, 500L);
+                } catch (IllegalStateException ignored) { }
+            }
+        }
+    };
     private boolean receiverRegistered = false;
     private long startedAt = 0L;
     private int lastPercent = 0;
@@ -310,6 +334,34 @@ public class OfflineNarrationExportActivity extends Activity {
         library.setAllCaps(false);
         library.setOnClickListener(v -> showAudioLibrary());
         page.addView(library);
+
+        libraryPlaybackTime = new TextView(this);
+        libraryPlaybackTime.setTextColor(Color.LTGRAY);
+        libraryPlaybackTime.setText("00:00 / 00:00");
+        libraryPlaybackTime.setPadding(0, dp(8), 0, 0);
+        page.addView(libraryPlaybackTime);
+
+        librarySeekBar = new SeekBar(this);
+        librarySeekBar.setMax(1);
+        librarySeekBar.setProgress(0);
+        librarySeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                if (fromUser && libraryPlayer != null) {
+                    libraryPlaybackTime.setText(formatClock(value) + " / " +
+                        formatClock(safePlayerDuration()));
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {
+                userSeekingPlayback = true;
+            }
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                if (libraryPlayer != null) {
+                    try { libraryPlayer.seekTo(bar.getProgress()); } catch (IllegalStateException ignored) { }
+                }
+                userSeekingPlayback = false;
+            }
+        });
+        page.addView(librarySeekBar);
 
         Button stopPlayback = new Button(this);
         stopPlayback.setText("Audio Playback বন্ধ করো");
@@ -584,17 +636,87 @@ public class OfflineNarrationExportActivity extends Activity {
             return;
         }
         java.util.Arrays.sort(files, (left, right) -> Long.compare(right.lastModified(), left.lastModified()));
-        String[] labels = new String[files.length];
-        for (int i = 0; i < files.length; i++) {
-            labels[i] = files[i].getName() + "\n" +
-                android.text.format.Formatter.formatShortFileSize(this, files[i].length()) +
-                " • " + android.text.format.DateFormat.format("dd MMM yyyy, hh:mm a", files[i].lastModified());
-        }
-        new android.app.AlertDialog.Builder(this)
+        final java.util.ArrayList<File> allFiles = new java.util.ArrayList<>();
+        java.util.Collections.addAll(allFiles, files);
+        final java.util.ArrayList<File> filteredFiles = new java.util.ArrayList<>(allFiles);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(8), dp(18), dp(4));
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("অডিওর নাম লিখে খুঁজুন...");
+        content.addView(search, new LinearLayout.LayoutParams(-1, dp(52)));
+
+        ListView list = new ListView(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+            android.R.layout.simple_list_item_1, buildAudioLabels(filteredFiles));
+        list.setAdapter(adapter);
+        content.addView(list, new LinearLayout.LayoutParams(-1, dp(320)));
+
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
             .setTitle("Audio Library — " + files.length + "টি")
-            .setItems(labels, (dialog, which) -> showAudioFileActions(files[which]))
+            .setView(content)
             .setNegativeButton("বন্ধ", null)
-            .show();
+            .create();
+
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                String query = value.toString().trim().toLowerCase(Locale.ROOT);
+                filteredFiles.clear();
+                for (File file : allFiles) {
+                    if (file.getName().toLowerCase(Locale.ROOT).contains(query)) filteredFiles.add(file);
+                }
+                adapter.clear();
+                adapter.addAll(buildAudioLabels(filteredFiles));
+                adapter.notifyDataSetChanged();
+            }
+            @Override public void afterTextChanged(Editable value) { }
+        });
+
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            if (position >= 0 && position < filteredFiles.size()) {
+                File selected = filteredFiles.get(position);
+                dialog.dismiss();
+                showAudioFileActions(selected);
+            }
+        });
+        dialog.show();
+    }
+
+    private java.util.ArrayList<String> buildAudioLabels(java.util.ArrayList<File> files) {
+        java.util.ArrayList<String> labels = new java.util.ArrayList<>();
+        for (File file : files) {
+            labels.add(file.getName() + "\\n" +
+                android.text.format.Formatter.formatShortFileSize(this, file.length()) +
+                " • " + formatClock(readAudioDuration(file)) +
+                " • " + android.text.format.DateFormat.format("dd MMM yyyy, hh:mm a", file.lastModified()));
+        }
+        return labels;
+    }
+
+    private long readAudioDuration(File file) {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(file.getAbsolutePath());
+            String duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return duration == null ? 0L : Long.parseLong(duration);
+        } catch (Exception ignored) {
+            return 0L;
+        } finally {
+            try { retriever.release(); } catch (Exception ignored) { }
+        }
+    }
+
+    private String formatClock(long ms) {
+        long seconds = Math.max(0L, ms / 1000L);
+        return String.format(Locale.US, "%02d:%02d", seconds / 60L, seconds % 60L);
+    }
+
+    private int safePlayerDuration() {
+        if (libraryPlayer == null) return 0;
+        try { return libraryPlayer.getDuration(); } catch (IllegalStateException ignored) { return 0; }
     }
 
     private void showAudioFileActions(File file) {
@@ -687,7 +809,17 @@ public class OfflineNarrationExportActivity extends Activity {
             libraryPlayer = new MediaPlayer();
             libraryPlayer.setDataSource(file.getAbsolutePath());
             libraryPlayer.setOnPreparedListener(player -> {
+                int duration = player.getDuration();
+                if (librarySeekBar != null) {
+                    librarySeekBar.setMax(Math.max(1, duration));
+                    librarySeekBar.setProgress(0);
+                }
+                if (libraryPlaybackTime != null) {
+                    libraryPlaybackTime.setText("00:00 / " + formatClock(duration));
+                }
                 player.start();
+                playbackHandler.removeCallbacks(playbackTick);
+                playbackHandler.post(playbackTick);
                 status.setText("Audio Library থেকে চলছে: " + file.getName());
             });
             libraryPlayer.setOnCompletionListener(player -> {
@@ -708,6 +840,8 @@ public class OfflineNarrationExportActivity extends Activity {
     }
 
     private void stopLibraryPlayback() {
+        playbackHandler.removeCallbacks(playbackTick);
+        userSeekingPlayback = false;
         if (libraryPlayer != null) {
             try {
                 if (libraryPlayer.isPlaying()) libraryPlayer.stop();
@@ -715,6 +849,8 @@ public class OfflineNarrationExportActivity extends Activity {
             try { libraryPlayer.release(); } catch (Exception ignored) { }
             libraryPlayer = null;
         }
+        if (librarySeekBar != null) librarySeekBar.setProgress(0);
+        if (libraryPlaybackTime != null) libraryPlaybackTime.setText("00:00 / 00:00");
     }
 
     private void exportSubtitles() {
