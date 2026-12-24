@@ -56,7 +56,7 @@ public class OfflineVideoWorkspaceActivity extends Activity {
         page.addView(note);
 
         TextView assets = new TextView(this);
-        assets.setText("এই প্রজেক্টের স্ক্রিপ্ট: " + (narrationText.trim().isEmpty() ? "পাওয়া যায়নি" : narrationText.length() + " অক্ষর") + "\\nইমপোর্ট করা ছবি: " + imagePaths.size() + "টি");
+        assets.setText("এই প্রজেক্টের স্ক্রিপ্ট: " + (narrationText.trim().isEmpty() ? "পাওয়া যায়নি" : narrationText.length() + " অক্ষর") + "\nইমপোর্ট করা ছবি: " + imagePaths.size() + "টি");
         assets.setTextColor(Color.rgb(255, 190, 70));
         assets.setPadding(0, dp(4), 0, dp(12));
         page.addView(assets);
