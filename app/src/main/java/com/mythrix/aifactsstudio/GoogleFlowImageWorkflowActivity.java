@@ -124,7 +124,10 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         privacy.setPadding(0, dp(8), 0, 0);
         page.addView(privacy);
 
-        setContentView(page);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(page);
+        setContentView(scroll);
     }
 
     private void addLabel(LinearLayout page, String value) {
