@@ -237,7 +237,7 @@ public class OfflineNarrationExportActivity extends Activity {
 
     private String buildEstimatedSrt(String text) {
         java.util.ArrayList<String> cues = new java.util.ArrayList<>();
-        String[] sentences = text.replace("\\r", "").split("(?<=[.!?।])\\s+|\\n+");
+        String[] sentences = text.replace("\r", "").split("(?<=[.!?।])\\s+|\\n+");
         for (String sentence : sentences) {
             String trimmed = sentence.trim();
             if (trimmed.isEmpty()) continue;
