@@ -1,6 +1,7 @@
 package com.mythrix.aifactsstudio;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -98,7 +99,7 @@ public class OneCommandVideoActivity extends Activity {
         Button generateAi = new Button(this);
         generateAi.setText("AI দিয়ে Story + Production তৈরি");
         generateAi.setAllCaps(false);
-        generateAi.setOnClickListener(v -> generateWithAi());
+        generateAi.setOnClickListener(v -> confirmAiSend());
         page.addView(generateAi, params());
 
         Button copyAi = new Button(this);
@@ -260,6 +261,15 @@ public class OneCommandVideoActivity extends Activity {
                 .apply();
         }
         super.onPause();
+    }
+
+    private void confirmAiSend() {
+        new AlertDialog.Builder(this)
+            .setTitle("AI-তে গল্প পাঠানো হবে")
+            .setMessage("তোমার দেওয়া গল্প/Chapter Text নির্বাচিত AI provider-এর server-এ পাঠানো হবে। API usage-এ খরচ বা quota লাগতে পারে। ব্যক্তিগত তথ্য পাঠিও না; account owner/adult-এর অনুমতি নিয়ে এগোও।")
+            .setNegativeButton("এখন নয়", (dialog, which) -> dialog.dismiss())
+            .setPositiveButton("সম্মতি দিয়ে চালাও", (dialog, which) -> generateWithAi())
+            .show();
     }
 
     private void generateWithAi() {
