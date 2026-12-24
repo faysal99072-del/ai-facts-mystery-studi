@@ -32,6 +32,8 @@ public class OfflineNarrationTtsService extends Service {
     private final ArrayList<String> chunks = new ArrayList<>();
     private final ArrayList<File> partFiles = new ArrayList<>();
     private int current = 0;
+    private long totalChars = 0L;
+    private long completedChars = 0L;
     private boolean cancelled = false;
     private boolean initialized = false;
     private float speechRate = 1.08f;
@@ -62,9 +64,12 @@ public class OfflineNarrationTtsService extends Service {
         speechRate = intent.getBooleanExtra("fast", true) ? 1.08f : 0.92f;
         cancelled = false;
         current = 0;
+        totalChars = 0L;
+        completedChars = 0L;
         chunks.clear();
         partFiles.clear();
         splitIntoChunks(script.trim());
+        for (String chunk : chunks) totalChars += chunk.length();
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putString("state", "running").putLong("startedAt", System.currentTimeMillis())
             .putInt("percent", 0).putInt("done", 0).putInt("total", chunks.size())
@@ -94,6 +99,7 @@ public class OfflineNarrationTtsService extends Service {
                 @Override public void onStart(String utteranceId) { }
                 @Override public void onDone(String utteranceId) {
                     if (cancelled) return;
+                    if (current < chunks.size()) completedChars += chunks.get(current).length();
                     current++;
                     broadcastProgress();
                     synthesizeNext();
@@ -179,12 +185,12 @@ public class OfflineNarrationTtsService extends Service {
     }
 
     private int getPercent() {
-        if (chunks.isEmpty()) return 0;
-        return Math.min(99, (int)(current * 100.0 / chunks.size()));
+        if (totalChars <= 0L) return 0;
+        return Math.min(99, (int)(completedChars * 100.0 / totalChars));
     }
 
     private void broadcastProgress() {
-        int percent = chunks.isEmpty() ? 0 : Math.min(99, (int)(current * 100.0 / chunks.size()));
+        int percent = getPercent();
         Intent update = new Intent(ACTION_PROGRESS);
         update.setPackage(getPackageName());
         update.putExtra("percent", percent);
