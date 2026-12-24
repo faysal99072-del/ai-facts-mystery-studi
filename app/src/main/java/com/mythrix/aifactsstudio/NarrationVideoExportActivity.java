@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileInputStream;
@@ -89,7 +90,10 @@ public class NarrationVideoExportActivity extends Activity {
         status.setPadding(0, dp(18), 0, 0);
         status.setText("প্রথমে ভিডিও ও narration নির্বাচন করো।");
         page.addView(status);
-        setContentView(page);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(page);
+        setContentView(scroll);
     }
 
     private void pick(int request, String type) {
