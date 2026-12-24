@@ -22,6 +22,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.OutputStream;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * First stage of Mythrix's one-command creator.
@@ -31,6 +33,7 @@ import java.io.OutputStream;
 public class OneCommandVideoActivity extends Activity {
     private static final int SAVE_BRIEF = 501;
     private static final int IMPORT_SOURCE = 504;
+    private static final int EXPORT_FLOW_PROMPTS = 505;
     private EditText commandField, sourceField, durationField, languageField, aiOutput;
     private String latestAiOutput = "";
     private TextView status;
@@ -107,6 +110,18 @@ public class OneCommandVideoActivity extends Activity {
         copyAi.setAllCaps(false);
         copyAi.setOnClickListener(v -> copyAiResult());
         page.addView(copyAi, params());
+
+        Button sendScriptToTts = new Button(this);
+        sendScriptToTts.setText("AI Narration → Offline TTS");
+        sendScriptToTts.setAllCaps(false);
+        sendScriptToTts.setOnClickListener(v -> sendNarrationToOfflineTts());
+        page.addView(sendScriptToTts, params());
+
+        Button exportFlowPrompts = new Button(this);
+        exportFlowPrompts.setText("Google Flow Scene Prompts Export");
+        exportFlowPrompts.setAllCaps(false);
+        exportFlowPrompts.setOnClickListener(v -> exportFlowPrompts());
+        page.addView(exportFlowPrompts, params());
 
         Button prepare = new Button(this);
         prepare.setText("প্রোডাকশন প্ল্যান তৈরি");
@@ -304,7 +319,7 @@ public class OneCommandVideoActivity extends Activity {
             "\n\nReturn these sections in order:\n" +
             "1. Short story summary and character/relationship list.\n" +
             "2. Complete original narration script suitable for the requested duration.\n" +
-            "3. Scene-by-scene production plan with scene number, approximate duration, narration excerpt, visual direction, character continuity notes, and transition.\n" +
+            "3. Scene-by-scene production plan. For EVERY scene include scene number, approximate duration, narration excerpt, visual direction, character continuity notes, transition, and a separate ready-to-paste GOOGLE FLOW IMAGE PROMPT. Where motion is useful, also include a GOOGLE FLOW VIDEO PROMPT for a short 4-6 second clip. Keep prompts original, specific, cinematic, 16:9, and consistent with recurring character appearance.\n" +
             "4. Subtitle draft split into short readable caption lines.\n" +
             "5. Editing checklist, copyright/originality checks, and any uncertain details to verify.\n" +
             "Use original visual descriptions rather than copying copyrighted panels. Do not claim that any video or image has already been rendered.";
@@ -323,6 +338,42 @@ public class OneCommandVideoActivity extends Activity {
                 runOnUiThread(() -> status.setText("AI generation ব্যর্থ: " + e.getMessage()));
             }
         }).start();
+    }
+
+    private String extractSection(String source, int startNumber, int endNumber) {
+        if (source == null || source.trim().isEmpty()) return "";
+        Pattern pattern = Pattern.compile("(?is)(?:^|\\n)\\s*" + startNumber
+            + "[.)]([^\\n]*)\\n(.*?)(?=\\n\\s*" + endNumber + "[.)]\\s|$)");
+        Matcher matcher = pattern.matcher(source);
+        if (!matcher.find()) return "";
+        return matcher.group(2).trim();
+    }
+
+    private void sendNarrationToOfflineTts() {
+        String result = aiOutput.getText().toString().trim();
+        String narration = extractSection(result, 2, 3);
+        if (narration.isEmpty()) {
+            status.setText("AI ফলাফলে 2 নম্বর Narration Script section পাওয়া যায়নি। AI output আবার তৈরি করো বা script আলাদা করে দাও।");
+            return;
+        }
+        Intent intent = new Intent(this, OfflineNarrationExportActivity.class);
+        intent.putExtra("mythrix_narration", narration);
+        startActivity(intent);
+    }
+
+    private void exportFlowPrompts() {
+        String result = aiOutput.getText().toString().trim();
+        String scenes = extractSection(result, 3, 4);
+        if (scenes.isEmpty()) {
+            status.setText("AI ফলাফলে 3 নম্বর Scene Plan section পাওয়া যায়নি। আগে AI Story + Production তৈরি করো।");
+            return;
+        }
+        latestScenePlan = "MYTHRIX • GOOGLE FLOW SCENE PROMPTS\\n\\n" + scenes;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.setType("text/plain");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.putExtra(Intent.EXTRA_TITLE, "Mythrix_Google_Flow_Scene_Prompts.txt");
+        startActivityForResult(intent, EXPORT_FLOW_PROMPTS);
     }
 
     private void copyAiResult() {
@@ -545,15 +596,18 @@ public class OneCommandVideoActivity extends Activity {
             readSourceFile(data.getData());
             return;
         }
-        if ((requestCode == SAVE_BRIEF || requestCode == 502 || requestCode == 503) && resultCode == RESULT_OK && data != null) {
+        if ((requestCode == SAVE_BRIEF || requestCode == 502 || requestCode == 503 || requestCode == EXPORT_FLOW_PROMPTS) && resultCode == RESULT_OK && data != null) {
             try {
                 Uri uri = data.getData();
                 OutputStream out = getContentResolver().openOutputStream(uri);
                 if (out == null) throw new Exception("ফাইল খোলা যায়নি");
-                String content = requestCode == SAVE_BRIEF ? latestBrief : (requestCode == 502 ? latestScenePlan : latestPromptPack);
+                String content = requestCode == SAVE_BRIEF ? latestBrief
+                    : (requestCode == 502 || requestCode == EXPORT_FLOW_PROMPTS ? latestScenePlan : latestPromptPack);
                 out.write(content.getBytes("UTF-8"));
                 out.close();
-                status.setText(requestCode == SAVE_BRIEF ? "প্রোডাকশন প্ল্যান সেভ হয়েছে।" : (requestCode == 502 ? "Scene Plan Export হয়েছে।" : "AI Prompt Pack Export হয়েছে।"));
+                status.setText(requestCode == SAVE_BRIEF ? "প্রোডাকশন প্ল্যান সেভ হয়েছে।"
+                    : (requestCode == EXPORT_FLOW_PROMPTS ? "Google Flow scene prompt TXT export হয়েছে।"
+                    : (requestCode == 502 ? "Scene Plan Export হয়েছে।" : "AI Prompt Pack Export হয়েছে.")));
             } catch (Exception e) {
                 status.setText("সেভ করা যায়নি: " + e.getMessage());
             }
