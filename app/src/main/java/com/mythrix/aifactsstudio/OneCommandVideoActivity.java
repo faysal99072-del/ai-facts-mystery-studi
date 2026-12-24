@@ -668,9 +668,9 @@ public class OneCommandVideoActivity extends Activity {
         int minutes;
         try {
             minutes = Integer.parseInt(durationField.getText().toString().trim());
-            if (minutes < 1 || minutes > 60) throw new NumberFormatException();
+            if (minutes < 1 || minutes > 30) throw new NumberFormatException();
         } catch (NumberFormatException e) {
-            status.setText("ভিডিওর দৈর্ঘ্য ১ থেকে ৬০ মিনিটের মধ্যে দাও।");
+            status.setText("Scene Plan-এর দৈর্ঘ্য ১ থেকে ৩০ মিনিটের মধ্যে দাও।");
             return;
         }
 
