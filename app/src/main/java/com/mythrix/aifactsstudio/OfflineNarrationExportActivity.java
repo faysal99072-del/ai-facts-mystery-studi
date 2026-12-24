@@ -33,6 +33,7 @@ public class OfflineNarrationExportActivity extends Activity {
     private TextView timing;
     private ProgressBar progress;
     private CheckBox fastMode;
+    private Button exportAudioButton;
     private File audioFile;
     private boolean receiverRegistered = false;
     private long startedAt = 0L;
@@ -67,6 +68,7 @@ public class OfflineNarrationExportActivity extends Activity {
                 if (audioFile == null || !audioFile.exists() || audioFile.length() == 0) {
                     status.setText("অডিও ফাইল পাওয়া যায়নি। আবার চেষ্টা করো।");
                 } else {
+                    exportAudioButton.setEnabled(true);
                     askExport();
                 }
             } else if (OfflineNarrationTtsService.ACTION_ERROR.equals(action)) {
@@ -156,6 +158,16 @@ public class OfflineNarrationExportActivity extends Activity {
         timing.setPadding(0, dp(6), 0, dp(12));
         page.addView(timing);
 
+        exportAudioButton = new Button(this);
+        exportAudioButton.setText("তৈরি WAV ফাইল Export করো");
+        exportAudioButton.setAllCaps(false);
+        exportAudioButton.setEnabled(false);
+        exportAudioButton.setOnClickListener(v -> {
+            if (audioFile != null && audioFile.exists()) askExport();
+            else status.setText("এখনো কোনো সম্পন্ন WAV ফাইল পাওয়া যায়নি।");
+        });
+        page.addView(exportAudioButton);
+
         Button subtitles = new Button(this);
         subtitles.setText("ESTIMATED SUBTITLE SRT EXPORT");
         subtitles.setAllCaps(false);
@@ -178,6 +190,7 @@ public class OfflineNarrationExportActivity extends Activity {
             registerReceiver(ttsReceiver, filter);
         }
         receiverRegistered = true;
+        restoreTtsState();
         clockHandler.post(clockTick);
     }
 
@@ -190,6 +203,29 @@ public class OfflineNarrationExportActivity extends Activity {
         super.onStop();
     }
 
+    private void restoreTtsState() {
+        android.content.SharedPreferences prefs = getSharedPreferences(OfflineNarrationTtsService.PREFS, MODE_PRIVATE);
+        String state = prefs.getString("state", "idle");
+        startedAt = prefs.getLong("startedAt", 0L);
+        lastPercent = prefs.getInt("percent", 0);
+        progress.setProgress(lastPercent);
+        String path = prefs.getString("outputFile", "");
+        audioFile = path.isEmpty() ? null : new File(path);
+        if (audioFile != null && audioFile.exists() && audioFile.length() > 0) exportAudioButton.setEnabled(true);
+        if ("running".equals(state)) {
+            status.setText("ব্যাকগ্রাউন্ডে TTS চলছে... " + lastPercent + "%");
+            updateTiming(lastPercent);
+        } else if ("completed".equals(state) && audioFile != null && audioFile.exists()) {
+            lastPercent = 100;
+            progress.setProgress(100);
+            status.setText("আগের TTS সম্পন্ন হয়েছে। WAV ফাইল Export করতে পারো।");
+            timing.setText("সময়: " + formatDuration(System.currentTimeMillis() - startedAt) + " • সম্পন্ন");
+        } else if ("failed".equals(state) || "cancelled".equals(state)) {
+            status.setText(prefs.getString("message", "আগের TTS কাজ শেষ হয়নি।"));
+            timing.setText("আগের TTS কাজ বন্ধ হয়েছে।");
+        }
+    }
+
     private void createAudio() {
         String text = script.getText().toString().trim();
         if (text.isEmpty()) {
@@ -197,6 +233,7 @@ public class OfflineNarrationExportActivity extends Activity {
             return;
         }
         audioFile = null;
+        exportAudioButton.setEnabled(false);
         startedAt = System.currentTimeMillis();
         lastPercent = 0;
         progress.setProgress(0);
