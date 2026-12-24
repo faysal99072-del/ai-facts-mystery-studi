@@ -33,7 +33,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
     private static final int PICK_IMAGES = 8101;
     private static final int PICK_CHARACTER_REFERENCES = 8102;
     private static final int EXPORT_CHARACTER_REFERENCE = 8103;
-    private EditText storyField, promptsField, sceneNumberField, characterBibleField, referenceNumberField, characterNameField, characterDescriptionField, sceneCharactersField;
+    private EditText storyField, promptsField, sceneNumberField, characterBibleField, referenceNumberField, referenceAssetNameField, characterNameField, characterDescriptionField, sceneCharactersField;
     private TextView characterProfilesStatus;
     private File pendingReferenceExport;
     private TextView status;
@@ -110,7 +110,9 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         page.addView(flowReferenceTip);
         addLabel(page, "যে Character Reference Export করবে তার নম্বর");
         referenceNumberField = addEdit(page, "1", 1);
-        Button exportReference = button("Reference Image Downloads-এ Export");
+        addLabel(page, "Flow-তে Reference Image-এর Asset Name");
+        referenceAssetNameField = addEdit(page, "যেমন: Arin_Reference (ফাঁকা রাখলে নির্বাচিত চরিত্রের নাম থেকে তৈরি হবে)", 1);
+        Button exportReference = button("নির্বাচিত Reference সঠিক নামে Downloads-এ Export");
         exportReference.setOnClickListener(v -> exportCharacterReference());
         page.addView(exportReference, params());
 
@@ -208,6 +210,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         promptsField.setText(prefs.getString("prompts", ""));
         characterBibleField.setText(prefs.getString("character_bible", ""));
         if (sceneCharactersField != null) sceneCharactersField.setText(prefs.getString("scene_characters", ""));
+        if (referenceAssetNameField != null) referenceAssetNameField.setText(prefs.getString("reference_asset_name", ""));
         loadCharacterProfiles();
         loadCharacterReferencePaths();
         loadImportedPaths();
@@ -302,6 +305,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             return;
         }
         String characterBible = characterBibleField.getText().toString().trim();
+        String selectedProfiles = selectedCharacterProfiles();
         prefs.edit().putString("story", story).putString("character_bible", characterBible).apply();
         generatingPrompts = true;
         status.setText("Gemini scene অনুযায়ী image prompt তৈরি করছে…");
@@ -315,6 +319,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
                     "Use 16:9 landscape composition, cinematic manhwa illustration, clear subject and background, expressive but non-graphic visuals. " +
                     "CHARACTER CONSISTENCY IS CRITICAL. Use this exact CHARACTER BIBLE as the canonical design reference across every scene. Never redesign, beautify, age up/down, change hairstyle, face shape, eye color, skin tone, body proportions, signature accessories or outfit unless the story explicitly changes clothing. Repeat the same concise identity description in every scene where that character appears. Keep secondary characters equally consistent. " +
                     "CHARACTER BIBLE (user-provided canonical descriptions):\\n" + (characterBible.isEmpty() ? "Create a concise character bible from source details first, then keep it fixed across all scenes." : characterBible) + "\\n" +
+                    "SAVED CHARACTER PROFILES AND GOOGLE FLOW ASSET TAGS (include the matching @asset tag in every relevant scene prompt):\\n" + (selectedProfiles.isEmpty() ? "No saved profile selected. Use the general character bible." : selectedProfiles) + "\\n" +
                     "REFERENCE IMAGE WORKFLOW: The creator may attach the imported character reference image(s) in Google Flow for each scene. Treat attached references as the highest-priority visual identity source. Match face, hair, outfit, colors and accessories closely; change only pose, expression, lighting and scene environment as required. Do not claim the app automatically attaches images to Flow. " +
                     "Do not include text, captions, logos, watermarks, or speech bubbles in the image. " +
                     "Do not invent events; represent only details supported by the source. Avoid copying existing panels or imitating a living artist. " +
@@ -453,11 +458,26 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             return;
         }
         pendingReferenceExport = new File(characterReferencePaths.get(index - 1));
+        String assetName = referenceAssetNameField.getText().toString().trim();
+        if (assetName.isEmpty()) assetName = suggestedReferenceAssetName();
+        assetName = assetName.replaceAll("[^A-Za-z0-9_-]", "_").replaceAll("_+", "_");
+        if (assetName.isEmpty()) assetName = "Mythrix_Character_Reference_" + index;
+        referenceAssetNameField.setText(assetName);
+        prefs.edit().putString("reference_asset_name", assetName).apply();
         Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         create.setType("image/*");
         create.addCategory(Intent.CATEGORY_OPENABLE);
-        create.putExtra(Intent.EXTRA_TITLE, "Mythrix_Character_Reference_" + index + getExtension(pendingReferenceExport.getName()));
+        create.putExtra(Intent.EXTRA_TITLE, assetName + getExtension(pendingReferenceExport.getName()));
         startActivityForResult(create, EXPORT_CHARACTER_REFERENCE);
+    }
+
+    private String suggestedReferenceAssetName() {
+        String selected = sceneCharactersField == null ? "" : sceneCharactersField.getText().toString().trim();
+        if (!selected.isEmpty()) {
+            String first = selected.split(",")[0].trim();
+            if (!first.isEmpty()) return first.replaceAll("[^A-Za-z0-9_]", "_") + "_Reference";
+        }
+        return "Mythrix_Character_Reference";
     }
 
     private String getExtension(String name) {
@@ -477,7 +497,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             int count;
             while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
             out.flush();
-            status.setText("Reference image export হয়েছে। এখন Google Flow-তে image upload করে প্রতিটি scene-এ reference হিসেবে ব্যবহার করো।");
+            status.setText("Reference image সঠিক asset name-এ export হয়েছে। Flow project-এ একবার upload করো; asset-এর নাম একই রাখো, তারপর prompt-এ @" + prefs.getString("reference_asset_name", "Mythrix_Character_Reference") + " ব্যবহার করো।");
         } catch (Exception e) {
             status.setText("Reference export ব্যর্থ: " + e.getMessage());
         } finally {
