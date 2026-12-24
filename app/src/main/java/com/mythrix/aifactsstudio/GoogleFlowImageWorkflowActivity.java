@@ -36,6 +36,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
     private final ArrayList<String> importedPaths = new ArrayList<>();
     private File imageFolder;
     private android.content.SharedPreferences prefs;
+    private int targetDurationMinutes = 1;
 
     private int dp(int n) {
         return (int) (n * getResources().getDisplayMetrics().density + 0.5f);
@@ -44,6 +45,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("mythrix_flow_image_workflow", MODE_PRIVATE);
+        targetDurationMinutes = Math.max(1, Math.min(30, getIntent().getIntExtra("duration_minutes", 1)));
         imageFolder = new File(getFilesDir(), "flow_scene_images");
         if (!imageFolder.exists()) imageFolder.mkdirs();
         buildUi();
@@ -65,7 +67,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         page.addView(title);
 
         TextView note = new TextView(this);
-        note.setText("Gemini scene অনুযায়ী শুধু STILL IMAGE prompt বানাবে। Prompt কপি করে Google Flow-তে ছবি তৈরি করো, তারপর এখানে ছবিগুলো Import করো। Flow-তে সরাসরি API সংযোগ ধরে নেওয়া হয়নি।");
+        note.setText("ভিডিওর দৈর্ঘ্য: " + targetDurationMinutes + " মিনিট। প্রতি মিনিটে ৭–১০টি STILL IMAGE (ডিফল্ট ৮টি) তৈরি হবে। Prompt কপি করে Google Flow-তে ছবি তৈরি করো, তারপর এখানে Import করো। Flow-তে সরাসরি API সংযোগ ধরে নেওয়া হয়নি।");
         note.setTextColor(Color.LTGRAY);
         note.setPadding(0, dp(12), 0, dp(14));
         page.addView(note);
@@ -117,7 +119,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         page.addView(status);
 
         TextView privacy = new TextView(this);
-        privacy.setText("Import করা ছবি অ্যাপের private storage-এ রাখা হবে। Scene অনুযায়ী ছবির ক্রম বজায় রাখতে প্রথমে Scene 1 থেকে ধারাবাহিকভাবে ছবি import করো। সর্বোচ্চ ৮০টি ছবি।");
+        privacy.setText("Import করা ছবি অ্যাপের private storage-এ রাখা হবে। Scene অনুযায়ী ছবির ক্রম বজায় রাখতে প্রথমে Scene 1 থেকে ধারাবাহিকভাবে ছবি import করো। সর্বোচ্চ ২৪০টি ছবি।");
         privacy.setTextColor(Color.GRAY);
         privacy.setPadding(0, dp(8), 0, 0);
         page.addView(privacy);
@@ -183,7 +185,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             try {
                 String prompt =
                     "You are a professional storyboard artist creating ORIGINAL STILL IMAGE prompts for a manhwa recap video. " +
-                    "Read the source and divide it into 8 to 24 visually distinct scenes. " +
+                    "Target video duration is " + targetDurationMinutes + " minutes. Create exactly " + (targetDurationMinutes * 8) + " distinct still-image scenes by default (8 images per minute); acceptable range is " + (targetDurationMinutes * 7) + " to " + (targetDurationMinutes * 10) + " total images. Distribute scenes evenly across the entire runtime, about 7.5 seconds per image at the default. Never create fewer than 7 or more than 10 images per minute. " +
                     "Return ONLY plain text in this exact repeated format: SCENE 1: [one detailed image prompt] then a new line SCENE 2: [prompt]. " +
                     "Each prompt must describe one single static frame, not a video, animation, camera movement, or sequence. " +
                     "Use 16:9 landscape composition, cinematic manhwa illustration, clear subject and background, expressive but non-graphic visuals. " +
@@ -249,8 +251,8 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             status.setText("আগে Gemini দিয়ে scene image prompts তৈরি করো।");
             return;
         }
-        if (scenePrompts.size() > 80) {
-            status.setText("এই workflow সর্বোচ্চ ৮০টি scene সমর্থন করে।");
+        if (scenePrompts.size() > 240) {
+            status.setText("এই workflow সর্বোচ্চ ২৪০টি scene সমর্থন করে।");
             return;
         }
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -273,7 +275,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         int copied = 0;
         try {
             for (Uri uri : selected) {
-                if (importedPaths.size() >= 80 || importedPaths.size() >= scenePrompts.size()) break;
+                if (importedPaths.size() >= 240 || importedPaths.size() >= scenePrompts.size()) break;
                 int scene = firstMissingScene();
                 if (scene < 1) break;
                 File target = new File(imageFolder, String.format(Locale.US, "scene_%03d.jpg", scene));
