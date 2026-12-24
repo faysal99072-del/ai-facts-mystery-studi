@@ -56,6 +56,42 @@ public class AiSettingsActivity extends Activity {
         save.setOnClickListener(v -> saveSettings());
         page.addView(save, params());
 
+        Button test = new Button(this);
+        test.setText("TEST GEMINI CONNECTION");
+        test.setAllCaps(false);
+        test.setOnClickListener(v -> {
+            test.setEnabled(false);
+            test.setText("Testing...");
+            new Thread(() -> {
+                String message;
+                boolean success;
+                try {
+                    String reply = AiProviderClient.generate(this,
+                        "Reply with exactly this text: MYTHRIX GEMINI CONNECTION OK");
+                    success = reply != null && reply.trim().length() > 0;
+                    message = success
+                        ? "Gemini connection successful.\n\nModel reply:\n" + reply.trim()
+                        : "Gemini responded, but returned empty text.";
+                } catch (Exception e) {
+                    success = false;
+                    message = "Connection failed:\n" + e.getMessage()
+                        + "\n\nCheck the API key, model ID, internet connection and available quota.";
+                }
+                final String result = message;
+                final boolean passed = success;
+                runOnUiThread(() -> {
+                    test.setEnabled(true);
+                    test.setText("TEST GEMINI CONNECTION");
+                    new android.app.AlertDialog.Builder(this)
+                        .setTitle(passed ? "Gemini Connected" : "Gemini Test Failed")
+                        .setMessage(result)
+                        .setPositiveButton("OK", null)
+                        .show();
+                });
+            }).start();
+        });
+        page.addView(test, params());
+
         Button clear = new Button(this);
         clear.setText("Clear Gemini Key");
         clear.setAllCaps(false);
