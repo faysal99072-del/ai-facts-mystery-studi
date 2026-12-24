@@ -168,6 +168,8 @@ public class OfflineVideoEditorActivity extends Activity {
                 muxer.start();
                 muxerStarted = true;
                 extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+                long actualStartUs = extractor.getSampleTime();
+                if (actualStartUs < 0) throw new Exception("নির্বাচিত সময় থেকে ভিডিও ডেটা পাওয়া যায়নি।");
                 ByteBuffer buffer = ByteBuffer.allocate(2 * 1024 * 1024);
                 android.media.MediaCodec.BufferInfo info = new android.media.MediaCodec.BufferInfo();
                 int written = 0;
@@ -177,13 +179,13 @@ public class OfflineVideoEditorActivity extends Activity {
                     long pts = extractor.getSampleTime();
                     if (pts < 0 || pts > endUs) break;
                     int destTrack = trackMap.indexOf(sourceTrack);
-                    if (destTrack >= 0 && pts >= startUs) {
+                    if (destTrack >= 0 && pts >= actualStartUs) {
                         buffer.clear();
                         int size = extractor.readSampleData(buffer, 0);
                         if (size < 0) break;
                         info.offset = 0;
                         info.size = size;
-                        info.presentationTimeUs = pts - startUs;
+                        info.presentationTimeUs = pts - actualStartUs;
                         info.flags = extractor.getSampleFlags();
                         muxer.writeSampleData(destTrack, buffer, info);
                         written++;
