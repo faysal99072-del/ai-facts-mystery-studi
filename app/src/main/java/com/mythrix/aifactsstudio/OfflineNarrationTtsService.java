@@ -7,6 +7,7 @@ import android.app.Service;
 import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import java.io.File;
@@ -34,6 +35,7 @@ public class OfflineNarrationTtsService extends Service {
     private boolean initialized = false;
     private float speechRate = 1.08f;
     private File outputFile;
+    private PowerManager.WakeLock wakeLock;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -63,6 +65,11 @@ public class OfflineNarrationTtsService extends Service {
         partFiles.clear();
         splitIntoChunks(script.trim());
         startForeground(NOTIFICATION_ID, buildNotification("TTS শুরু হচ্ছে...", 0));
+        PowerManager power = (PowerManager)getSystemService(POWER_SERVICE);
+        if (power != null) {
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Mythrix:TTS");
+            wakeLock.acquire(6L * 60L * 60L * 1000L);
+        }
         tts = new TextToSpeech(this, result -> {
             if (cancelled) return;
             if (result != TextToSpeech.SUCCESS) {
@@ -244,6 +251,8 @@ public class OfflineNarrationTtsService extends Service {
             tts = null;
         }
         initialized = false;
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        wakeLock = null;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE);
         else stopForeground(true);
         stopSelf();
@@ -319,6 +328,8 @@ public class OfflineNarrationTtsService extends Service {
     }
 
     @Override public void onDestroy() {
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        wakeLock = null;
         if (tts != null) {
             try { tts.stop(); } catch (Exception ignored) { }
             tts.shutdown();
