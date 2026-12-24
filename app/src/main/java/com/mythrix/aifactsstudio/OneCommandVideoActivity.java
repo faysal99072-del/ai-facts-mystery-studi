@@ -30,7 +30,8 @@ import java.io.OutputStream;
 public class OneCommandVideoActivity extends Activity {
     private static final int SAVE_BRIEF = 501;
     private static final int IMPORT_SOURCE = 504;
-    private EditText commandField, sourceField, durationField, languageField;
+    private EditText commandField, sourceField, durationField, languageField, aiOutput;
+    private String latestAiOutput = "";
     private TextView status;
     private String latestBrief = "";
     private String latestScenePlan = "";
@@ -88,6 +89,24 @@ public class OneCommandVideoActivity extends Activity {
         addLabel(page, "ভাষা");
         languageField = addEdit(page, "Roman Hindi", 1);
 
+        Button aiSettings = new Button(this);
+        aiSettings.setText("AI Provider Settings • Gemini / OpenAI");
+        aiSettings.setAllCaps(false);
+        aiSettings.setOnClickListener(v -> startActivity(new Intent(this, AiSettingsActivity.class)));
+        page.addView(aiSettings, params());
+
+        Button generateAi = new Button(this);
+        generateAi.setText("AI দিয়ে Story + Production তৈরি");
+        generateAi.setAllCaps(false);
+        generateAi.setOnClickListener(v -> generateWithAi());
+        page.addView(generateAi, params());
+
+        Button copyAi = new Button(this);
+        copyAi.setText("AI Result Copy");
+        copyAi.setAllCaps(false);
+        copyAi.setOnClickListener(v -> copyAiResult());
+        page.addView(copyAi, params());
+
         Button prepare = new Button(this);
         prepare.setText("প্রোডাকশন প্ল্যান তৈরি");
         prepare.setAllCaps(false);
@@ -135,6 +154,9 @@ public class OneCommandVideoActivity extends Activity {
         status.setTextColor(Color.WHITE);
         status.setPadding(0, dp(14), 0, dp(10));
         page.addView(status);
+
+        addLabel(page, "AI GENERATED STORY + PRODUCTION");
+        aiOutput = addEdit(page, "AI তৈরি করা narration, scene plan ও subtitle এখানে দেখা যাবে।", 14);
 
         draftPrefs = getSharedPreferences("mythrix_one_command_draft", MODE_PRIVATE);
         restoreProjectDraft();
@@ -238,6 +260,73 @@ public class OneCommandVideoActivity extends Activity {
                 .apply();
         }
         super.onPause();
+    }
+
+    private void generateWithAi() {
+        String command = commandField.getText().toString().trim();
+        String source = sourceField.getText().toString().trim();
+        String language = languageField.getText().toString().trim();
+        if (command.isEmpty() || source.isEmpty()) {
+            status.setText("প্রথমে কমান্ড এবং গল্প/Chapter Text দাও।");
+            return;
+        }
+        if (source.length() > 100000) {
+            status.setText("এই ধাপে সর্বোচ্চ ১,০০,০০০ অক্ষরের source দেওয়া যাবে। ছোট অংশে ভাগ করো।");
+            return;
+        }
+        int minutes;
+        try {
+            minutes = Integer.parseInt(durationField.getText().toString().trim());
+            if (minutes < 1 || minutes > 30) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            status.setText("AI generation-এর জন্য দৈর্ঘ্য ১ থেকে ৩০ মিনিটের মধ্যে দাও।");
+            return;
+        }
+
+        String prompt =
+            "You are the story analyst, original recap writer, continuity editor and video production planner for Mythrix. " +
+            "Create a transformative, concise explanation of the supplied source; do not reproduce long passages, dialogue, or panel text. " +
+            "Do not invent events or details. If source information is unclear, mark it for review. " +
+            "Write natural creator-style narration in " + (language.isEmpty() ? "Roman Hindi" : language) +
+            ". For Roman Hindi, write Hindi words using Latin letters. Avoid robotic filler. " +
+            "Target video duration: " + minutes + " minutes. Creator instruction: " + command +
+            "\n\nSOURCE MATERIAL:\n" + source +
+            "\n\nReturn these sections in order:\n" +
+            "1. Short story summary and character/relationship list.\n" +
+            "2. Complete original narration script suitable for the requested duration.\n" +
+            "3. Scene-by-scene production plan with scene number, approximate duration, narration excerpt, visual direction, character continuity notes, and transition.\n" +
+            "4. Subtitle draft split into short readable caption lines.\n" +
+            "5. Editing checklist, copyright/originality checks, and any uncertain details to verify.\n" +
+            "Use original visual descriptions rather than copying copyrighted panels. Do not claim that any video or image has already been rendered.";
+
+        status.setText("AI-তে অনুরোধ পাঠানো হচ্ছে... ইন্টারনেট সংযোগ চালু রাখো।");
+        aiOutput.setText("");
+        new Thread(() -> {
+            try {
+                String result = AiProviderClient.generate(this, prompt);
+                runOnUiThread(() -> {
+                    latestAiOutput = result;
+                    aiOutput.setText(result);
+                    status.setText("AI generation সম্পন্ন। ফলাফল দেখে যাচাই করে নাও; এখনো MP4 render হয়নি।");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("AI generation ব্যর্থ: " + e.getMessage()));
+            }
+        }).start();
+    }
+
+    private void copyAiResult() {
+        String result = aiOutput == null ? "" : aiOutput.getText().toString().trim();
+        if (result.isEmpty()) {
+            status.setText("আগে AI দিয়ে Story + Production তৈরি করো।");
+            return;
+        }
+        ClipboardManager clipboard = (ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("Mythrix AI Result", result));
+            latestAiOutput = result;
+            status.setText("AI result কপি হয়েছে।");
+        }
     }
 
     private void prepareBrief() {
