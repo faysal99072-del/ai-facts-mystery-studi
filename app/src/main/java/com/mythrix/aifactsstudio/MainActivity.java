@@ -113,6 +113,8 @@ public class MainActivity extends Activity {
         });
         addButton("STOP VOICE", v -> { if (tts != null) tts.stop(); });
         addButton("SAVE NARRATION", v -> saveFile());
+        addButton("SAVE FULL PROJECT • JSON", v -> saveProjectFile());
+        addButton("LOAD FULL PROJECT • JSON", v -> loadProjectFile());
 
         addLabel("OFFLINE VIDEO EDITOR");
         addButton("CREATE IMAGE + NARRATION SLIDESHOW MP4", v -> {
@@ -284,6 +286,72 @@ public class MainActivity extends Activity {
         });
     }
 
+    void saveProjectFile() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.setType("application/json");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.putExtra(Intent.EXTRA_TITLE, "Mythrix_Project.json");
+        startActivityForResult(intent, 301);
+    }
+
+    void loadProjectFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.setType("*/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(intent, 302);
+    }
+
+    void writeProjectFile(Uri uri) {
+        try {
+            org.json.JSONObject project = new org.json.JSONObject();
+            project.put("format", "mythrix-project");
+            project.put("version", 1);
+            project.put("novel_url", novelUrl.getText().toString());
+            project.put("chapter_text", chapterText.getText().toString());
+            project.put("narration_text", narrationText.getText().toString());
+            try (OutputStream output = getContentResolver().openOutputStream(uri, "w")) {
+                if (output == null) throw new IOException("Cannot open destination");
+                output.write(project.toString(2).getBytes("UTF-8"));
+            }
+            Toast.makeText(this, "Full project exported successfully", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Project export failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    void readProjectFile(Uri uri) {
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {
+            if (input == null) throw new IOException("Cannot open selected file");
+            byte[] bytes = new byte[8192];
+            int count;
+            while ((count = input.read(bytes)) != -1) {
+                buffer.write(bytes, 0, count);
+                if (buffer.size() > 5 * 1024 * 1024) throw new IOException("Project file is too large");
+            }
+            org.json.JSONObject project = new org.json.JSONObject(buffer.toString("UTF-8"));
+            if (!"mythrix-project".equals(project.optString("format"))) {
+                throw new IOException("This is not a Mythrix project file");
+            }
+            restoringDraft = true;
+            novelUrl.setText(project.optString("novel_url", ""));
+            chapterText.setText(project.optString("chapter_text", ""));
+            narrationText.setText(project.optString("narration_text", ""));
+            restoringDraft = false;
+            if (draftPrefs != null) {
+                draftPrefs.edit()
+                    .putString("novel_url", novelUrl.getText().toString())
+                    .putString("chapter_text", chapterText.getText().toString())
+                    .putString("narration_text", narrationText.getText().toString())
+                    .apply();
+            }
+            Toast.makeText(this, "Project loaded successfully", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            restoringDraft = false;
+            Toast.makeText(this, "Project load failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
     void speak() {
         String text = narrationText.getText().toString().trim();
         if (text.isEmpty()) {
@@ -321,6 +389,11 @@ public class MainActivity extends Activity {
             chapterText.setText(data.getStringExtra("chapter_text") == null ? "" : data.getStringExtra("chapter_text"));
             narrationText.setText(data.getStringExtra("narration_text") == null ? "" : data.getStringExtra("narration_text"));
             Toast.makeText(this, "Project loaded into workspace", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if ((requestCode == 301 || requestCode == 302) && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            if (requestCode == 301) writeProjectFile(data.getData());
+            else readProjectFile(data.getData());
             return;
         }
         if (requestCode == 101 && resultCode == RESULT_OK && data != null) {
