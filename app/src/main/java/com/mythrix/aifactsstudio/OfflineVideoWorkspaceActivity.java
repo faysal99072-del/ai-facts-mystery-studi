@@ -71,6 +71,8 @@ public class OfflineVideoWorkspaceActivity extends Activity {
             }
             Intent intent = new Intent(this, OfflineNarrationExportActivity.class);
             intent.putExtra("mythrix_narration", narrationText);
+            intent.putExtra("mythrix_auto_slideshow_after_tts", true);
+            intent.putStringArrayListExtra("mythrix_image_paths", imagePaths);
             startActivity(intent);
         });
         page.addView(tts, new LinearLayout.LayoutParams(-1, -2));
