@@ -120,6 +120,11 @@ public class MainActivity extends Activity {
             startActivity(editor);
         });
 
+        addButton("STORY WORKSHOP • STORY BLUEPRINT", v -> {
+            Intent story = new Intent(this, StoryCreatorActivity.class);
+            startActivity(story);
+        });
+
         addButton("ONE-COMMAND VIDEO CREATOR", v -> {
             Intent creator = new Intent(this, OneCommandVideoActivity.class);
             startActivity(creator);
