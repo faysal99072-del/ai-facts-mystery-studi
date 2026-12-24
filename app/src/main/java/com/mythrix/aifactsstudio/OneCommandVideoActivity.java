@@ -203,7 +203,7 @@ public class OneCommandVideoActivity extends Activity {
         }
 
         // Offline segmentation only; it does not invent story events.
-        String[] sentences = source.split("(?<=[.!?।])\\s+|\\n+");
+        String[] sentences = source.split("(?<=[.!?।])\\s+|\n+");
         java.util.ArrayList<String> parts = new java.util.ArrayList<>();
         for (String sentence : sentences) {
             String item = sentence.trim();
@@ -259,33 +259,33 @@ public class OneCommandVideoActivity extends Activity {
         }
 
         latestPromptPack =
-            "MYTHRIX AI PRODUCTION PROMPT PACK\\n" +
-            "=================================\\n\\n" +
-            "CREATOR COMMAND\\n" + command + "\\n\\n" +
-            "TARGET LENGTH\\n" + minutes + " minutes\\n\\n" +
-            "OUTPUT LANGUAGE\\n" + (language.isEmpty() ? "Roman Hindi" : language) + "\\n\\n" +
-            "ROLE\\n" +
-            "Act as a careful manhwa recap writer, story analyst, continuity editor and video production planner.\\n\\n" +
-            "SOURCE MATERIAL\\n" + source + "\\n\\n" +
-            "REQUIRED WORKFLOW\\n" +
-            "1. Read the supplied source fully before writing.\\n" +
-            "2. Identify characters, relationships, locations and the chronological events.\\n" +
-            "3. Write an original, natural creator-style narration in the requested language. For Roman Hindi, use Hindi words written in Latin letters.\\n" +
-            "4. Preserve the source meaning and character names. Do not invent events, dialogue, powers or relationships. Mark uncertainty instead of guessing.\\n" +
-            "5. Start with a compelling, accurate hook; avoid robotic introductions and repetitive filler.\\n" +
-            "6. Add brief natural transitions and occasional viewer-engagement questions without begging for likes or subscriptions.\\n" +
-            "7. Create a scene-by-scene plan with narration excerpt, visual direction, character continuity notes and approximate duration.\\n" +
-            "8. Suggest original or properly licensed visuals. Do not copy panels or long passages from copyrighted source material.\\n" +
-            "9. Add subtitle text aligned to narration and flag any timing that must be checked against the final voice track.\\n" +
-            "10. Finish with a quality checklist for names, continuity, factual accuracy, audio, subtitles and export.\\n\\n" +
-            "OUTPUT ORDER\\n" +
-            "A. Story summary and character list\\n" +
-            "B. Final narration script\\n" +
-            "C. Scene-by-scene visual plan\\n" +
-            "D. Subtitle draft\\n" +
-            "E. Editing and quality checklist\\n\\n" +
-            "IMPORTANT\\n" +
-            "This prompt pack is prepared offline. No AI provider has been contacted and no video has been rendered by this screen. Review the output before publishing.\\n";
+            "MYTHRIX AI PRODUCTION PROMPT PACK\n" +
+            "=================================\n\n" +
+            "CREATOR COMMAND\n" + command + "\n\n" +
+            "TARGET LENGTH\n" + minutes + " minutes\n\n" +
+            "OUTPUT LANGUAGE\n" + (language.isEmpty() ? "Roman Hindi" : language) + "\n\n" +
+            "ROLE\n" +
+            "Act as a careful manhwa recap writer, story analyst, continuity editor and video production planner.\n\n" +
+            "SOURCE MATERIAL\n" + source + "\n\n" +
+            "REQUIRED WORKFLOW\n" +
+            "1. Read the supplied source fully before writing.\n" +
+            "2. Identify characters, relationships, locations and the chronological events.\n" +
+            "3. Write an original, natural creator-style narration in the requested language. For Roman Hindi, use Hindi words written in Latin letters.\n" +
+            "4. Preserve the source meaning and character names. Do not invent events, dialogue, powers or relationships. Mark uncertainty instead of guessing.\n" +
+            "5. Start with a compelling, accurate hook; avoid robotic introductions and repetitive filler.\n" +
+            "6. Add brief natural transitions and occasional viewer-engagement questions without begging for likes or subscriptions.\n" +
+            "7. Create a scene-by-scene plan with narration excerpt, visual direction, character continuity notes and approximate duration.\n" +
+            "8. Suggest original or properly licensed visuals. Do not copy panels or long passages from copyrighted source material.\n" +
+            "9. Add subtitle text aligned to narration and flag any timing that must be checked against the final voice track.\n" +
+            "10. Finish with a quality checklist for names, continuity, factual accuracy, audio, subtitles and export.\n\n" +
+            "OUTPUT ORDER\n" +
+            "A. Story summary and character list\n" +
+            "B. Final narration script\n" +
+            "C. Scene-by-scene visual plan\n" +
+            "D. Subtitle draft\n" +
+            "E. Editing and quality checklist\n\n" +
+            "IMPORTANT\n" +
+            "This prompt pack is prepared offline. No AI provider has been contacted and no video has been rendered by this screen. Review the output before publishing.\n";
 
         status.setText("AI Prompt Pack তৈরি হয়েছে। এটি কপি করে সংযুক্ত AI সেবায় ব্যবহার বা TXT হিসেবে Export করতে পারো।");
         Toast.makeText(this, "Prompt pack ready", Toast.LENGTH_SHORT).show();
