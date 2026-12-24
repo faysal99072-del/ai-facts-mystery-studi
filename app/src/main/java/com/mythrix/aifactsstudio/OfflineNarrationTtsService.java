@@ -142,7 +142,7 @@ public class OfflineNarrationTtsService extends Service {
                 done.setPackage(getPackageName());
                 done.putExtra("file", outputFile.getAbsolutePath());
                 sendBroadcast(done);
-                updateNotification("TTS সম্পন্ন হয়েছে", 100);
+                showFinishedNotification();
             } catch (Exception e) {
                 sendError("WAV ফাইল একত্র করা যায়নি: " + e.getMessage());
             }
@@ -202,6 +202,20 @@ public class OfflineNarrationTtsService extends Service {
     private void updateNotification(String text, int percent) {
         NotificationManager manager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(text, percent));
+    }
+
+
+    private void showFinishedNotification() {
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(this, CHANNEL_ID)
+            : new Notification.Builder(this);
+        builder.setContentTitle("Mythrix — TTS সম্পন্ন")
+            .setContentText("তোমার narration WAV তৈরি হয়েছে। অ্যাপে ফিরে Export করো।")
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setAutoCancel(true)
+            .setOngoing(false);
+        NotificationManager manager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        if (manager != null) manager.notify(NOTIFICATION_ID + 1, builder.build());
     }
 
     private void sendError(String message) {
