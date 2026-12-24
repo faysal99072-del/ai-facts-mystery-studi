@@ -8,6 +8,9 @@ import android.view.View;
 import android.widget.*;
 import android.speech.tts.TextToSpeech;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.net.Uri;
 
 import java.net.URL;
@@ -24,6 +27,8 @@ public class MainActivity extends Activity {
     TextToSpeech tts;
     boolean ttsReady = false;
     ExecutorService executor = Executors.newSingleThreadExecutor();
+    SharedPreferences draftPrefs;
+    boolean restoringDraft = false;
 
     int dp(int v) {
         return (int)(v * getResources().getDisplayMetrics().density + 0.5f);
@@ -124,6 +129,8 @@ public class MainActivity extends Activity {
             chapterText.setText("");
             narrationText.setText("");
             novelUrl.setText("");
+            if (draftPrefs != null) draftPrefs.edit().clear().apply();
+            Toast.makeText(this, "Draft cleared", Toast.LENGTH_SHORT).show();
         });
 
         TextView footer = new TextView(this);
@@ -132,6 +139,13 @@ public class MainActivity extends Activity {
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(25), 0, dp(10));
         root.addView(footer);
+
+        draftPrefs = getSharedPreferences("mythrix_project_draft", MODE_PRIVATE);
+        restoreDraft();
+        attachDraftAutosave(novelUrl);
+        attachDraftAutosave(chapterText);
+        attachDraftAutosave(narrationText);
+
         setContentView(scroll);
     }
 
@@ -157,6 +171,42 @@ public class MainActivity extends Activity {
         b.setAllCaps(false);
         b.setOnClickListener(listener);
         root.addView(b, params());
+    }
+
+
+    void restoreDraft() {
+        restoringDraft = true;
+        novelUrl.setText(draftPrefs.getString("novel_url", ""));
+        chapterText.setText(draftPrefs.getString("chapter_text", ""));
+        narrationText.setText(draftPrefs.getString("narration_text", ""));
+        restoringDraft = false;
+    }
+
+    void attachDraftAutosave(EditText field) {
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (restoringDraft || draftPrefs == null) return;
+                String key;
+                if (field == novelUrl) key = "novel_url";
+                else if (field == chapterText) key = "chapter_text";
+                else key = "narration_text";
+                draftPrefs.edit().putString(key, s.toString()).apply();
+            }
+            @Override public void afterTextChanged(Editable s) { }
+        });
+    }
+
+    @Override
+    protected void onPause() {
+        if (draftPrefs != null && novelUrl != null && chapterText != null && narrationText != null) {
+            draftPrefs.edit()
+                .putString("novel_url", novelUrl.getText().toString())
+                .putString("chapter_text", chapterText.getText().toString())
+                .putString("narration_text", narrationText.getText().toString())
+                .apply();
+        }
+        super.onPause();
     }
 
     void loadChapter() {
