@@ -6,6 +6,11 @@ android {
     namespace 'com.mythrix.aifactsstudio'
     compileSdk 35
 
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
     defaultConfig {
         applicationId 'com.mythrix.aifactsstudio'
         minSdk 23
@@ -13,4 +18,9 @@ android {
         versionCode 1
         versionName '1.0'
     }
+}
+
+
+dependencies {
+    implementation 'androidx.media3:media3-transformer:1.11.2'
 }
