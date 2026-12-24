@@ -39,6 +39,9 @@
         <activity
             android:name=".OfflineVideoEditorActivity"
             android:exported="false" />
+        <activity
+            android:name=".OfflineVideoWorkspaceActivity"
+            android:exported="false" />
 
         <activity
             android:name=".OneCommandVideoActivity"
