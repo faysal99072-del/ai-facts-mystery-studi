@@ -136,6 +136,18 @@ public class OneCommandVideoActivity extends Activity {
         sendScriptToTts.setOnClickListener(v -> sendNarrationToOfflineTts());
         page.addView(sendScriptToTts, params());
 
+        Button flowImageWorkflow = new Button(this);
+        flowImageWorkflow.setText("GOOGLE FLOW • STILL IMAGE WORKFLOW");
+        flowImageWorkflow.setAllCaps(false);
+        flowImageWorkflow.setOnClickListener(v -> {
+            String story = extractSection(aiOutput.getText().toString(), 2, 3);
+            if (story.isEmpty()) story = sourceField.getText().toString();
+            Intent flow = new Intent(this, GoogleFlowImageWorkflowActivity.class);
+            flow.putExtra("story_text", story);
+            startActivity(flow);
+        });
+        page.addView(flowImageWorkflow, params());
+
         Button exportFlowPrompts = new Button(this);
         exportFlowPrompts.setText("Google Flow Scene Prompts Export");
         exportFlowPrompts.setAllCaps(false);
@@ -445,7 +457,7 @@ public class OneCommandVideoActivity extends Activity {
             "\n\nReturn these sections in order:\n" +
             "1. Short story summary and character/relationship list.\n" +
             "2. Complete original narration script suitable for the requested duration.\n" +
-            "3. Scene-by-scene production plan. For EVERY scene include scene number, approximate duration, narration excerpt, visual direction, character continuity notes, transition, and a separate ready-to-paste GOOGLE FLOW IMAGE PROMPT. Where motion is useful, also include a GOOGLE FLOW VIDEO PROMPT for a short 4-6 second clip. Keep prompts original, specific, cinematic, 16:9, and consistent with recurring character appearance.\n" +
+            "3. Scene-by-scene production plan. For EVERY scene include scene number, approximate duration, narration excerpt, visual direction, character continuity notes, transition, and a separate ready-to-paste GOOGLE FLOW STILL-IMAGE PROMPT. Google Flow is for still images only in this workflow: do not create video prompts, animation prompts, or camera-movement prompts. Keep prompts original, specific, cinematic, 16:9, and consistent with recurring character appearance.\n" +
             "4. Subtitle draft split into short readable caption lines.\n" +
             "5. Editing checklist, copyright/originality checks, and any uncertain details to verify.\n" +
             "Use original visual descriptions rather than copying copyrighted panels. Do not claim that any video or image has already been rendered.";
