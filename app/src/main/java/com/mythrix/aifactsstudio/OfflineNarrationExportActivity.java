@@ -227,6 +227,21 @@ public class OfflineNarrationExportActivity extends Activity {
     }
 
     private void createAudio() {
+        android.content.SharedPreferences statePrefs =
+            getSharedPreferences(OfflineNarrationTtsService.PREFS, MODE_PRIVATE);
+        String currentState = statePrefs.getString("state", "idle");
+        if ("running".equals(currentState)) {
+            int percent = statePrefs.getInt("percent", 0);
+            int done = statePrefs.getInt("done", 0);
+            int total = statePrefs.getInt("total", 0);
+            startedAt = statePrefs.getLong("startedAt", startedAt);
+            lastPercent = percent;
+            progress.setProgress(percent);
+            status.setText("আগের TTS কাজটি ব্যাকগ্রাউন্ডে চলছে... " +
+                percent + "% (" + done + "/" + total + " অংশ)। নতুন কাজ শুরু করার আগে এটি শেষ বা বন্ধ করো।");
+            updateTiming(percent);
+            return;
+        }
         String text = script.getText().toString().trim();
         if (text.isEmpty()) {
             status.setText("আগে narration script দাও।");
