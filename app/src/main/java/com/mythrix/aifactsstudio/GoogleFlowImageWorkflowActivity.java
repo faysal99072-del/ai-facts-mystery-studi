@@ -103,6 +103,11 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         Button referenceButton = button("চরিত্রের Reference Image Import (একাধিক)");
         referenceButton.setOnClickListener(v -> chooseCharacterReferences());
         page.addView(referenceButton, params());
+        TextView flowReferenceTip = new TextView(this);
+        flowReferenceTip.setText("একবারের setup: প্রতিটি চরিত্রের Reference Image Google Flow project-এ Add Image > Upload দিয়ে একবার upload করো। নাম দাও যেমন Arin_Reference। এরপর Prompt-এ @Arin_Reference লিখলেই একই project asset আবার ব্যবহার করা যাবে—প্রতি Scene-এ নতুন করে upload করতে হবে না।");
+        flowReferenceTip.setTextColor(Color.LTGRAY);
+        flowReferenceTip.setPadding(0, dp(4), 0, dp(8));
+        page.addView(flowReferenceTip);
         addLabel(page, "যে Character Reference Export করবে তার নম্বর");
         referenceNumberField = addEdit(page, "1", 1);
         Button exportReference = button("Reference Image Downloads-এ Export");
@@ -270,8 +275,11 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             for (int i = 0; i < characterProfiles.length(); i++) {
                 org.json.JSONObject profile = characterProfiles.optJSONObject(i);
                 if (profile != null && profile.optString("name").equalsIgnoreCase(name)) {
-                    result.append("\n").append(profile.optString("name")).append(" — ")
-                            .append(profile.optString("description"));
+                    String profileName = profile.optString("name");
+                    String assetTag = profileName.trim().replaceAll("[^A-Za-z0-9_]", "_") + "_Reference";
+                    result.append("\n").append(profileName).append(" — ")
+                            .append(profile.optString("description"))
+                            .append(" | Google Flow project asset: @").append(assetTag);
                     break;
                 }
             }
@@ -427,11 +435,11 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         String bible = characterBibleField.getText().toString().trim();
         String profiles = selectedCharacterProfiles();
         StringBuilder out = new StringBuilder();
-        out.append("CHARACTER CONSISTENCY INSTRUCTION: Preserve exact identity from the relevant attached reference image(s). Do not change face, eyes, hairstyle, hair color, skin tone, age presentation, proportions, signature accessories, outfit or palette. Only vary pose, expression, lighting and environment.\\n");
-        if (!bible.isEmpty()) out.append("GENERAL CHARACTER BIBLE:\\n").append(bible).append("\\n");
-        if (!profiles.isEmpty()) out.append("SELECTED CHARACTER PROFILES FOR THIS SCENE (follow each exactly):\\n").append(profiles).append("\\n");
-        out.append("NOTE: Manually attach the matching reference image(s) in Google Flow. This app stores references locally and does not auto-send them.\\n");
-        out.append("SCENE PROMPT:\\n").append(prompt);
+        out.append("CHARACTER CONSISTENCY INSTRUCTION: Preserve exact identity from each named Flow project asset. Do not change face, eyes, hairstyle, hair color, skin tone, age presentation, proportions, signature accessories, outfit or palette. Only vary pose, expression, lighting and environment.\n");
+        if (!bible.isEmpty()) out.append("GENERAL CHARACTER BIBLE:\n").append(bible).append("\n");
+        if (!profiles.isEmpty()) out.append("SELECTED CHARACTER PROFILES FOR THIS SCENE:\n").append(profiles).append("\n");
+        out.append("GOOGLE FLOW REFERENCE SETUP: Upload each character reference image ONCE to the same Flow project using Add Image > Upload. Name each uploaded asset exactly as the asset tag shown above (without the @). For every later scene, reuse the saved project asset by typing its @asset name; do not re-upload it each time. If the asset is not yet in the Flow project, upload it once first.\n");
+        out.append("SCENE PROMPT:\n").append(prompt);
         return out.toString();
     }
 
