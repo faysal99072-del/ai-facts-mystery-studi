@@ -58,6 +58,8 @@ public class OfflineNarrationExportActivity extends Activity {
         script.setHintTextColor(Color.GRAY);
         script.setGravity(Gravity.TOP);
         script.setMinLines(10);
+        script.setText(getIntent().getStringExtra("mythrix_narration") == null
+            ? "" : getIntent().getStringExtra("mythrix_narration"));
         page.addView(script, new LinearLayout.LayoutParams(-1, -2));
 
         Button create = new Button(this);
