@@ -33,12 +33,14 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
     private static final int PICK_IMAGES = 8101;
     private static final int PICK_CHARACTER_REFERENCES = 8102;
     private static final int EXPORT_CHARACTER_REFERENCE = 8103;
-    private EditText storyField, promptsField, sceneNumberField, characterBibleField, referenceNumberField;
+    private EditText storyField, promptsField, sceneNumberField, characterBibleField, referenceNumberField, characterNameField, characterDescriptionField, sceneCharactersField;
+    private TextView characterProfilesStatus;
     private File pendingReferenceExport;
     private TextView status;
     private final ArrayList<String> scenePrompts = new ArrayList<>();
     private final ArrayList<String> importedPaths = new ArrayList<>();
     private final ArrayList<String> characterReferencePaths = new ArrayList<>();
+    private final org.json.JSONArray characterProfiles = new org.json.JSONArray();
     private File characterReferenceFolder;
     private File imageFolder;
     private android.content.SharedPreferences prefs;
@@ -86,6 +88,18 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
 
         addLabel(page, "CHARACTER BIBLE • স্থায়ী চরিত্রের চেহারা ও পোশাক");
         characterBibleField = addEdit(page, "উদাহরণ: Arin — ২০ বছর, oval face, black shoulder-length hair, left eyebrow scar, dark blue coat, silver pendant...", 5);
+        addLabel(page, "আলাদা Character Profile তৈরি");
+        characterNameField = addEdit(page, "চরিত্রের নাম (যেমন Arin)", 1);
+        characterDescriptionField = addEdit(page, "চেহারা, চুল, চোখ, পোশাক, রং, accessories—বিস্তারিত লিখো", 3);
+        Button saveCharacter = button("এই Character Profile Save করো");
+        saveCharacter.setOnClickListener(v -> saveCharacterProfile());
+        page.addView(saveCharacter, params());
+        characterProfilesStatus = new TextView(this);
+        characterProfilesStatus.setTextColor(Color.LTGRAY);
+        page.addView(characterProfilesStatus);
+        addLabel(page, "এই Scene-এ কোন চরিত্র থাকবে? (কমা দিয়ে নাম)");
+        sceneCharactersField = addEdit(page, "যেমন: Arin, Mira", 1);
+
         Button referenceButton = button("চরিত্রের Reference Image Import (একাধিক)");
         referenceButton.setOnClickListener(v -> chooseCharacterReferences());
         page.addView(referenceButton, params());
@@ -188,10 +202,81 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
                 ? prefs.getString("story", "") : getIntent().getStringExtra("story_text"));
         promptsField.setText(prefs.getString("prompts", ""));
         characterBibleField.setText(prefs.getString("character_bible", ""));
+        if (sceneCharactersField != null) sceneCharactersField.setText(prefs.getString("scene_characters", ""));
+        loadCharacterProfiles();
         loadCharacterReferencePaths();
         loadImportedPaths();
         parsePrompts();
         updateStatus();
+    }
+
+    private void saveCharacterProfile() {
+        String name = characterNameField.getText().toString().trim();
+        String description = characterDescriptionField.getText().toString().trim();
+        if (name.isEmpty() || description.isEmpty()) {
+            status.setText("Character name এবং appearance description—দুটিই লিখো।");
+            return;
+        }
+        try {
+            org.json.JSONArray updated = new org.json.JSONArray();
+            boolean replaced = false;
+            for (int i = 0; i < characterProfiles.length(); i++) {
+                org.json.JSONObject old = characterProfiles.optJSONObject(i);
+                if (old == null) continue;
+                if (old.optString("name").equalsIgnoreCase(name)) {
+                    updated.put(new org.json.JSONObject().put("name", name).put("description", description));
+                    replaced = true;
+                } else updated.put(old);
+            }
+            if (!replaced) updated.put(new org.json.JSONObject().put("name", name).put("description", description));
+            prefs.edit().putString("character_profiles", updated.toString()).apply();
+            loadCharacterProfiles();
+            characterNameField.setText("");
+            characterDescriptionField.setText("");
+            status.setText("Character Profile সংরক্ষণ হয়েছে: " + name);
+        } catch (Exception e) {
+            status.setText("Character Profile save হয়নি: " + e.getMessage());
+        }
+    }
+
+    private void loadCharacterProfiles() {
+        characterProfilesStatus.setText("");
+        try {
+            org.json.JSONArray saved = new org.json.JSONArray(prefs.getString("character_profiles", "[]"));
+            while (characterProfiles.length() > 0) characterProfiles.remove(0);
+            StringBuilder summary = new StringBuilder("Saved Character Profiles:");
+            for (int i = 0; i < saved.length(); i++) {
+                org.json.JSONObject item = saved.optJSONObject(i);
+                if (item == null) continue;
+                characterProfiles.put(item);
+                summary.append("\n• ").append(item.optString("name")).append(": ").append(item.optString("description"));
+            }
+            if (characterProfiles.length() == 0) summary.append("\nএখনও কোনো profile নেই।");
+            characterProfilesStatus.setText(summary.toString());
+        } catch (Exception ignored) {
+            characterProfilesStatus.setText("Character profile load করা যায়নি।");
+        }
+    }
+
+    private String selectedCharacterProfiles() {
+        if (sceneCharactersField == null) return "";
+        String requested = sceneCharactersField.getText().toString().trim();
+        prefs.edit().putString("scene_characters", requested).apply();
+        if (requested.isEmpty()) return "";
+        StringBuilder result = new StringBuilder();
+        for (String rawName : requested.split(",")) {
+            String name = rawName.trim();
+            if (name.isEmpty()) continue;
+            for (int i = 0; i < characterProfiles.length(); i++) {
+                org.json.JSONObject profile = characterProfiles.optJSONObject(i);
+                if (profile != null && profile.optString("name").equalsIgnoreCase(name)) {
+                    result.append("\n").append(profile.optString("name")).append(" — ")
+                            .append(profile.optString("description"));
+                    break;
+                }
+            }
+        }
+        return result.toString();
     }
 
     private void generatePrompts() {
@@ -340,10 +425,12 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
 
     private String buildConsistencyPrompt(String prompt) {
         String bible = characterBibleField.getText().toString().trim();
+        String profiles = selectedCharacterProfiles();
         StringBuilder out = new StringBuilder();
-        out.append("CHARACTER CONSISTENCY INSTRUCTION: Preserve the exact same character identity from the attached reference image(s). Do not change face shape, eyes, hairstyle, hair color, skin tone, age presentation, body proportions, signature accessories, outfit design or palette. Only vary pose, expression, lighting and environment when the scene requires it. If no reference image is attached in Flow, follow the CHARACTER BIBLE exactly.\\n");
-        if (!bible.isEmpty()) out.append("CHARACTER BIBLE:\\n").append(bible).append("\\n");
-        out.append("NOTE: In Google Flow, manually attach the imported reference image(s) to this generation; this app stores references locally but does not auto-send them to Flow.\\n");
+        out.append("CHARACTER CONSISTENCY INSTRUCTION: Preserve exact identity from the relevant attached reference image(s). Do not change face, eyes, hairstyle, hair color, skin tone, age presentation, proportions, signature accessories, outfit or palette. Only vary pose, expression, lighting and environment.\\n");
+        if (!bible.isEmpty()) out.append("GENERAL CHARACTER BIBLE:\\n").append(bible).append("\\n");
+        if (!profiles.isEmpty()) out.append("SELECTED CHARACTER PROFILES FOR THIS SCENE (follow each exactly):\\n").append(profiles).append("\\n");
+        out.append("NOTE: Manually attach the matching reference image(s) in Google Flow. This app stores references locally and does not auto-send them.\\n");
         out.append("SCENE PROMPT:\\n").append(prompt);
         return out.toString();
     }
