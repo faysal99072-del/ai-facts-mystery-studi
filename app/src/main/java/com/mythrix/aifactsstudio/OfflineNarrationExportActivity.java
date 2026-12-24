@@ -197,6 +197,24 @@ public class OfflineNarrationExportActivity extends Activity {
         preview.setOnClickListener(v -> previewVoice());
         page.addView(preview);
 
+        Button voiceCheck = new Button(this);
+        voiceCheck.setText("ফোনের Installed Offline Voice দেখো");
+        voiceCheck.setAllCaps(false);
+        voiceCheck.setOnClickListener(v -> inspectOfflineVoices());
+        page.addView(voiceCheck);
+
+        Button voiceSettings = new Button(this);
+        voiceSettings.setText("Android Voice Data Settings খোলো");
+        voiceSettings.setAllCaps(false);
+        voiceSettings.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_TTS_SETTINGS));
+            } catch (Exception e) {
+                status.setText("TTS settings খোলা যায়নি: " + e.getMessage());
+            }
+        });
+        page.addView(voiceSettings);
+
         Button create = new Button(this);
         create.setText("TTS তৈরি শুরু করো");
         create.setAllCaps(false);
@@ -363,6 +381,53 @@ public class OfflineNarrationExportActivity extends Activity {
         } catch (Exception e) {
             status.setText("TTS শুরু করা যায়নি: " + e.getMessage());
         }
+    }
+
+    private void inspectOfflineVoices() {
+        if (previewTts != null) {
+            try { previewTts.stop(); previewTts.shutdown(); } catch (Exception ignored) { }
+            previewTts = null;
+        }
+        int selected = languageChoice == null ? 0 : languageChoice.getSelectedItemPosition();
+        String tag = selected == 1 ? "en-US" : (selected == 2 ? "bn-BD" : "hi-IN");
+        Locale requested = Locale.forLanguageTag(tag);
+        status.setText("ফোনের Offline voice list পরীক্ষা হচ্ছে...");
+        previewTts = new TextToSpeech(this, result -> {
+            if (previewTts == null) return;
+            if (result != TextToSpeech.SUCCESS) {
+                status.setText("ফোনের TTS engine থেকে voice list পাওয়া যায়নি।");
+                return;
+            }
+            StringBuilder report = new StringBuilder();
+            report.append("নির্বাচিত ভাষা: ").append(tag).append("\n\n");
+            int totalLocal = 0;
+            int totalNetwork = 0;
+            java.util.Set<Voice> voices = previewTts.getVoices();
+            if (voices != null) {
+                for (Voice voice : voices) {
+                    if (voice == null || voice.getLocale() == null) continue;
+                    if (!voice.getLocale().getLanguage().equals(requested.getLanguage())) continue;
+                    boolean network = voice.isNetworkConnectionRequired();
+                    if (network) totalNetwork++; else totalLocal++;
+                    report.append(network ? "Network voice: " : "Offline voice: ")
+                        .append(voice.getName()).append("\n")
+                        .append("ভাষা: ").append(voice.getLocale().toLanguageTag())
+                        .append(" • Quality: ").append(voice.getQuality()).append("\n\n");
+                }
+            }
+            report.insert(0, "Offline voice: " + totalLocal + "টি • Network voice: " + totalNetwork + "টি\n\n");
+            if (totalLocal == 0) {
+                report.append("এই ভাষার Offline voice পাওয়া যায়নি। Android Voice Data Settings থেকে offline voice data install করো।");
+            } else {
+                report.append("TTS তৈরির সময় অ্যাপ শুধু Offline voice ব্যবহার করবে।");
+            }
+            status.setText(totalLocal > 0 ? "Offline voice পাওয়া গেছে: " + totalLocal + "টি" : "এই ভাষায় Offline voice নেই।");
+            new android.app.AlertDialog.Builder(OfflineNarrationExportActivity.this)
+                .setTitle("Installed Voice Report")
+                .setMessage(report.toString())
+                .setPositiveButton("ঠিক আছে", (dialog, which) -> { })
+                .show();
+        });
     }
 
     private void previewVoice() {
