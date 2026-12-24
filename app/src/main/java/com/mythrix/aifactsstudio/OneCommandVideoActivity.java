@@ -555,14 +555,14 @@ public class OneCommandVideoActivity extends Activity {
         long totalMs = minutes * 60_000L;
         long totalWeight = 0;
         for (String caption : captions) totalWeight += Math.max(1, caption.length());
+        long cumulativeWeight = 0;
         long cursor = 0;
         StringBuilder srt = new StringBuilder();
         for (int i = 0; i < captions.size(); i++) {
-            long weight = Math.max(1, captions.get(i).length());
+            cumulativeWeight += Math.max(1, captions.get(i).length());
             long end = (i == captions.size() - 1) ? totalMs
-                : cursor + Math.max(900L, (totalMs * weight) / totalWeight);
-            if (end > totalMs) end = totalMs;
-            if (end <= cursor) end = Math.min(totalMs, cursor + 900L);
+                : (totalMs * cumulativeWeight) / totalWeight;
+            if (end <= cursor) end = Math.min(totalMs, cursor + 1L);
             srt.append(i + 1).append("\\n")
                 .append(formatSrtTime(cursor)).append(" --> ").append(formatSrtTime(end)).append("\\n")
                 .append(captions.get(i)).append("\\n\\n");
