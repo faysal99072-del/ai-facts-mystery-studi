@@ -114,7 +114,22 @@ public class OfflineNarrationExportActivity extends Activity {
                     status.setText("অডিও ফাইল পাওয়া যায়নি। আবার চেষ্টা করো।");
                 } else {
                     exportAudioButton.setEnabled(true);
-                    askExport();
+                    if (getIntent().getBooleanExtra("mythrix_auto_slideshow_after_tts", false)) {
+                        ArrayList<String> images = getIntent().getStringArrayListExtra("mythrix_image_paths");
+                        if (images == null || images.isEmpty()) {
+                            status.setText("TTS তৈরি হয়েছে, কিন্তু কোনো ছবি পাওয়া যায়নি। WAV Export করতে পারো।");
+                            askExport();
+                        } else {
+                            Intent editor = new Intent(this, ImageSlideshowActivity.class);
+                            editor.putStringArrayListExtra("mythrix_image_paths", images);
+                            editor.putExtra("mythrix_audio_path", audioFile.getAbsolutePath());
+                            editor.putExtra("mythrix_auto_audio", true);
+                            startActivity(editor);
+                            finish();
+                        }
+                    } else {
+                        askExport();
+                    }
                 }
             } else if (OfflineNarrationTtsService.ACTION_ERROR.equals(action)) {
                 clockHandler.removeCallbacks(clockTick);
