@@ -118,6 +118,16 @@ public class ImageSlideshowActivity extends Activity {
         status.setPadding(0, dp(18), 0, 0);
         status.setText("ছবি ও narration নির্বাচন করো।");
         page.addView(status);
+        ArrayList<String> suppliedPaths = getIntent().getStringArrayListExtra("mythrix_image_paths");
+        if (suppliedPaths != null && !suppliedPaths.isEmpty()) {
+            for (String path : suppliedPaths) {
+                File image = new File(path);
+                if (image.exists() && image.isFile()) imageUris.add(Uri.fromFile(image));
+            }
+            note.setText("Google Flow workflow থেকে " + imageUris.size() +
+                "টি imported still image পাওয়া গেছে। Narration audio নির্বাচন করে MP4 export করো।");
+        }
+
         setContentView(page);
     }
 
