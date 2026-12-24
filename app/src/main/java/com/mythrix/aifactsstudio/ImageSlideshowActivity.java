@@ -6,6 +6,8 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.media.MediaMetadataRetriever;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
@@ -22,6 +24,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import android.widget.ScrollView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileInputStream;
@@ -42,6 +45,7 @@ import androidx.media3.transformer.EditedMediaItem;
 import androidx.media3.transformer.EditedMediaItemSequence;
 import androidx.media3.transformer.ExportException;
 import androidx.media3.transformer.ExportResult;
+import androidx.media3.transformer.ProgressHolder;
 import androidx.media3.transformer.Transformer;
 import com.google.common.collect.ImmutableSet;
 
@@ -62,6 +66,10 @@ public class ImageSlideshowActivity extends Activity {
     private TextView status;
     private Button exportButton;
     private Button subtitleButton;
+    private ProgressBar exportProgressBar;
+    private final Handler progressHandler = new Handler(Looper.getMainLooper());
+    private final ProgressHolder progressHolder = new ProgressHolder();
+    private Runnable progressPoller;
     private RadioGroup resolutionGroup;
     private int exportWidth = 1920;
     private int exportHeight = 1080;
@@ -170,6 +178,12 @@ public class ImageSlideshowActivity extends Activity {
         exportButton.setEnabled(false);
         exportButton.setOnClickListener(v -> chooseOutput());
         page.addView(exportButton);
+
+        exportProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        exportProgressBar.setMax(100);
+        exportProgressBar.setProgress(0);
+        page.addView(exportProgressBar, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(8)));
 
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
@@ -348,10 +362,44 @@ public class ImageSlideshowActivity extends Activity {
                 })
                 .build();
             transformer.start(composition, outputFile.getAbsolutePath());
+            startProgressPolling();
         } catch (Exception e) {
+            stopProgressPolling();
             status.setText("রেন্ডার শুরু করা যায়নি: " + e.getMessage());
             exportButton.setEnabled(true);
         }
+    }
+
+    private void startProgressPolling() {
+        stopProgressPolling();
+        exportProgressBar.setProgress(0);
+        progressPoller = new Runnable() {
+            @Override public void run() {
+                if (transformer == null) return;
+                int state = transformer.getProgress(progressHolder);
+                if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+                    int percent = Math.max(0, Math.min(100, progressHolder.progress));
+                    exportProgressBar.setProgress(percent);
+                    status.setText("ভিডিও Export হচ্ছে... " + percent + "%");
+                }
+                if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
+                    progressHandler.postDelayed(this, 500);
+                }
+            }
+        };
+        progressHandler.post(progressPoller);
+    }
+
+    private void stopProgressPolling() {
+        if (progressPoller != null) {
+            progressHandler.removeCallbacks(progressPoller);
+            progressPoller = null;
+        }
+    }
+
+    @Override protected void onDestroy() {
+        stopProgressPolling();
+        super.onDestroy();
     }
 
     private ArrayList<SubtitleCue> readSubtitleCues() throws Exception {
