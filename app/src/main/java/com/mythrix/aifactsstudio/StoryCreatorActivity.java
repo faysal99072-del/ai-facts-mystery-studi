@@ -24,6 +24,7 @@ public class StoryCreatorActivity extends Activity {
     private SharedPreferences prefs;
     private boolean restoring;
     private String latest = "";
+    private String latestBlueprint = "";
     private boolean aiGenerating = false;
 
     private int dp(int n) {
@@ -199,14 +200,15 @@ public class StoryCreatorActivity extends Activity {
             + "Write like a thoughtful human novelist, not like an AI or a translated template. Use natural, vivid but simple prose, believable dialogue only when supported by the user-created premise, varied sentence lengths, clear character emotions shown through actions and choices, and smooth scene transitions. Avoid robotic phrasing, repetitive descriptions, generic moral lessons, excessive exposition, and unnatural vocabulary. Make every paragraph feel connected and readable. Preserve the supplied premise and character details; do not invent major facts that contradict them. Keep character motivations consistent, avoid filler and do not copy existing copyrighted stories. "
             + "If any detail is missing, ask for clarification instead of inventing facts.\n\n"
             + "NOTE\nThis is an offline planning blueprint and AI prompt. It is not a completed story or AI-generated chapter.\n";
+        latestBlueprint = latest;
         output.setText(latest);
         status.setText("Blueprint তৈরি হয়েছে। চাইলে Copy বা TXT Export করো।");
     }
 
 
     private void confirmAiStory() {
-        if (latest.isEmpty()) generateBlueprint();
-        if (latest.isEmpty()) return;
+        if (latestBlueprint.isEmpty()) generateBlueprint();
+        if (latestBlueprint.isEmpty()) return;
         new android.app.AlertDialog.Builder(this)
             .setTitle("AI গল্প তৈরি")
             .setMessage("গল্পের ধারণা ও চরিত্রের তথ্য Gemini-তে পাঠানো হবে। ব্যক্তিগত তথ্য দিও না। API key/account-এর মালিক অভিভাবক হলে তাঁর অনুমতি নিয়ে চালাও।")
@@ -238,7 +240,7 @@ public class StoryCreatorActivity extends Activity {
             + "Keep pacing suitable for spoken video narration, use clear scene/chapter breaks, and make transitions easy for a voice actor or TTS to read. "
             + "Do not invent factual claims when the topic is presented as nonfiction; distinguish speculation from verified facts. "
             + "If any essential detail is missing, make a small clearly reasonable creative choice without contradicting the blueprint. "
-            + "\\n\\nUSER BLUEPRINT:\\n" + latest
+            + "\\n\\nUSER BLUEPRINT:\\n" + latestBlueprint
             + "\\n\\nReturn only the finished original story/video narration with a title and clear scene breaks. "
             + "Do not include your quality checklist, private reasoning, or a separate explanation.";
         status.setText("Gemini গল্পটি লিখছে, নিজে quality-check করছে এবং দর্শকদের সঙ্গে স্বাভাবিক interaction যোগ করছে...");
@@ -246,13 +248,17 @@ public class StoryCreatorActivity extends Activity {
             try {
                 String result = AiProviderClient.generate(this, prompt);
                 runOnUiThread(() -> {
+                    aiGenerating = false;
                     latest = "MYTHRIX • AI STORY + AUDIENCE-ENGAGEMENT EDITION\\n\\n" + result;
                     output.setText(latest);
                     status.setText("গল্প তৈরি ও quality-check সম্পন্ন। Hook, মাঝের viewer interaction এবং শেষের comment question যাচাই করে নাও।");
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> status.setText("AI গল্প তৈরি হয়নি: " + e.getMessage()
-                    + " — Gemini Settings, internet, model name ও quota পরীক্ষা করো।"));
+                runOnUiThread(() -> {
+                    aiGenerating = false;
+                    status.setText("AI গল্প তৈরি হয়নি: " + e.getMessage()
+                        + " — Gemini Settings, internet, model name ও quota পরীক্ষা করো।");
+                });
             }
         }).start();
     }
