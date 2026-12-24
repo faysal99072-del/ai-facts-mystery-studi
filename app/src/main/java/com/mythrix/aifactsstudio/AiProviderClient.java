@@ -16,14 +16,11 @@ public final class AiProviderClient {
 
     public static String generate(Context context, String prompt) throws Exception {
         SharedPreferences prefs = context.getSharedPreferences("mythrix_ai_settings", Context.MODE_PRIVATE);
-        String provider = prefs.getString("provider", "gemini");
-        String model = prefs.getString(provider + "_model",
-                provider.equals("openai") ? "gpt-4.1-mini" : "gemini-2.5-flash");
-        String apiKey = SecretStore.get(context, provider + "_key");
+        String model = prefs.getString("gemini_model", "gemini-3.5-flash-lite");
+        String apiKey = SecretStore.get(context, "gemini_key");
         if (apiKey.trim().isEmpty()) {
-            throw new Exception("Settings-এ " + (provider.equals("openai") ? "OpenAI" : "Gemini") + " API Key যোগ করো।");
+            throw new Exception("AI Settings-এ Gemini API Key যোগ করো।");
         }
-        if (provider.equals("openai")) return callOpenAi(apiKey, model, prompt);
         return callGemini(apiKey, model, prompt);
     }
 
@@ -48,23 +45,6 @@ public final class AiProviderClient {
         StringBuilder output = new StringBuilder();
         for (int i = 0; i < parts.length(); i++) output.append(parts.getJSONObject(i).optString("text", ""));
         return output.toString().trim();
-    }
-
-    private static String callOpenAi(String key, String model, String prompt) throws Exception {
-        JSONObject message = new JSONObject().put("role", "user").put("content", prompt);
-        JSONObject body = new JSONObject().put("model", model)
-                .put("messages", new JSONArray().put(message))
-                .put("temperature", 0.7)
-                .put("max_tokens", 8192);
-        JSONObject result = post("https://api.openai.com/v1/chat/completions",
-                body.toString(), "Authorization", "Bearer " + key);
-        JSONArray choices = result.optJSONArray("choices");
-        if (choices == null || choices.length() == 0) throw new Exception("OpenAI কোনো লেখা ফেরত দেয়নি।");
-        JSONObject choice = choices.getJSONObject(0);
-        JSONObject responseMessage = choice.optJSONObject("message");
-        String output = responseMessage == null ? "" : responseMessage.optString("content", "");
-        if (output.trim().isEmpty()) throw new Exception("OpenAI response-এ text পাওয়া যায়নি।");
-        return output.trim();
     }
 
     private static JSONObject post(String address, String body, String header, String value) throws Exception {
@@ -96,7 +76,7 @@ public final class AiProviderClient {
                     JSONObject error = new JSONObject(response).optJSONObject("error");
                     if (error != null) message = error.optString("message", response);
                 } catch (Exception ignored) {}
-                throw new Exception("API error (" + code + "): " + message);
+                throw new Exception("Gemini API error (" + code + "): " + message);
             }
             return new JSONObject(response);
         } finally {
