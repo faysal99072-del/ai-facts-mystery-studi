@@ -207,7 +207,9 @@ public class StoryCreatorActivity extends Activity {
 
 
     private void confirmAiStory() {
-        if (latestBlueprint.isEmpty()) generateBlueprint();
+        // Always rebuild from the current fields so edits made after the last
+        // blueprint are included in the Gemini request.
+        generateBlueprint();
         if (latestBlueprint.isEmpty()) return;
         new android.app.AlertDialog.Builder(this)
             .setTitle("AI গল্প তৈরি")
