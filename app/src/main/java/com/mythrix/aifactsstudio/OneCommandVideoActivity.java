@@ -2,6 +2,8 @@ package com.mythrix.aifactsstudio;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipboardManager;
+import android.content.ClipData;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -94,6 +96,12 @@ public class OneCommandVideoActivity extends Activity {
         promptPack.setAllCaps(false);
         promptPack.setOnClickListener(v -> createPromptPack());
         page.addView(promptPack, params());
+
+        Button copyPromptPack = new Button(this);
+        copyPromptPack.setText("AI PROMPT PACK Copy");
+        copyPromptPack.setAllCaps(false);
+        copyPromptPack.setOnClickListener(v -> copyPromptPack());
+        page.addView(copyPromptPack, params());
 
         Button savePromptPack = new Button(this);
         savePromptPack.setText("AI PROMPT PACK Export");
@@ -289,6 +297,20 @@ public class OneCommandVideoActivity extends Activity {
 
         status.setText("AI Prompt Pack তৈরি হয়েছে। এটি কপি করে সংযুক্ত AI সেবায় ব্যবহার বা TXT হিসেবে Export করতে পারো।");
         Toast.makeText(this, "Prompt pack ready", Toast.LENGTH_SHORT).show();
+    }
+
+    private void copyPromptPack() {
+        if (latestPromptPack.isEmpty()) {
+            createPromptPack();
+            if (latestPromptPack.isEmpty()) return;
+        }
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("Mythrix AI Prompt Pack", latestPromptPack));
+            status.setText("AI Prompt Pack কপি হয়েছে। এখন AI সেবায় পেস্ট করতে পারো।");
+        } else {
+            status.setText("Clipboard ব্যবহার করা যাচ্ছে না। TXT Export ব্যবহার করো।");
+        }
     }
 
     private void savePromptPack() {
