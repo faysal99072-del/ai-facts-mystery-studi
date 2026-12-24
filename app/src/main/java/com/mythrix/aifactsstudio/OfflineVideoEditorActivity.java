@@ -133,16 +133,8 @@ public class OfflineVideoEditorActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
-        if (requestCode == PICK_INPUT) {
-            inputUri = data.getData();
-            try { getContentResolver().takePersistableUriPermission(inputUri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
-            catch (Exception ignored) {}
-            status.setText("ভিডিও নির্বাচিত হয়েছে। শুরুর ও শেষের সময় দাও।");
-        } else if (requestCode == PICK_OUTPUT) {
-            Uri outputUri = data.getData();
-            trimVideo(outputUri);
-        } else if (requestCode == PICK_MERGE_INPUT) {
+        if (resultCode != RESULT_OK || data == null) return;
+        if (requestCode == PICK_MERGE_INPUT) {
             mergeUris.clear();
             if (data.getClipData() != null) {
                 android.content.ClipData clips = data.getClipData();
@@ -159,6 +151,17 @@ public class OfflineVideoEditorActivity extends Activity {
                 catch (Exception ignored) {}
             }
             status.setText(mergeUris.size() + "টি ক্লিপ নির্বাচন হয়েছে। অন্তত ২টি ক্লিপ লাগবে।");
+            return;
+        }
+        if (data.getData() == null) return;
+        if (requestCode == PICK_INPUT) {
+            inputUri = data.getData();
+            try { getContentResolver().takePersistableUriPermission(inputUri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+            catch (Exception ignored) {}
+            status.setText("ভিডিও নির্বাচিত হয়েছে। শুরুর ও শেষের সময় দাও।");
+        } else if (requestCode == PICK_OUTPUT) {
+            Uri outputUri = data.getData();
+            trimVideo(outputUri);
         } else if (requestCode == PICK_MERGE_OUTPUT) {
             mergeVideos(data.getData());
         }
