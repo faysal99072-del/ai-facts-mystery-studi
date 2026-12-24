@@ -40,6 +40,7 @@ public class OfflineNarrationTtsService extends Service {
     private boolean cancelled = false;
     private boolean initialized = false;
     private float speechRate = 1.08f;
+    private float speechPitch = 1.0f;
     private File outputFile;
     private PowerManager.WakeLock wakeLock;
 
@@ -65,6 +66,7 @@ public class OfflineNarrationTtsService extends Service {
             return START_NOT_STICKY;
         }
         speechRate = intent.getBooleanExtra("fast", true) ? 1.15f : 1.0f;
+        speechPitch = Math.max(0.70f, Math.min(1.30f, intent.getFloatExtra("pitch", 1.0f)));
         cancelled = false;
         current = 0;
         totalChars = 0L;
@@ -127,6 +129,7 @@ public class OfflineNarrationTtsService extends Service {
             }
             initialized = true;
             tts.setSpeechRate(speechRate);
+            tts.setPitch(speechPitch);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String utteranceId) { }
                 @Override public void onDone(String utteranceId) {
