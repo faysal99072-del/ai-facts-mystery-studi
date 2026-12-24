@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Color;
 import android.net.Uri;
+import android.media.MediaPlayer;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -44,6 +45,7 @@ public class OfflineNarrationExportActivity extends Activity {
     private TextToSpeech previewTts;
     private Button exportAudioButton;
     private File audioFile;
+    private MediaPlayer libraryPlayer;
     private boolean receiverRegistered = false;
     private long startedAt = 0L;
     private int lastPercent = 0;
@@ -303,6 +305,18 @@ public class OfflineNarrationExportActivity extends Activity {
         subtitles.setOnClickListener(v -> exportSubtitles());
         page.addView(subtitles);
 
+        Button library = new Button(this);
+        library.setText("আমার Audio Library");
+        library.setAllCaps(false);
+        library.setOnClickListener(v -> showAudioLibrary());
+        page.addView(library);
+
+        Button stopPlayback = new Button(this);
+        stopPlayback.setText("Audio Playback বন্ধ করো");
+        stopPlayback.setAllCaps(false);
+        stopPlayback.setOnClickListener(v -> stopLibraryPlayback());
+        page.addView(stopPlayback);
+
         scroll.addView(page);
         setContentView(scroll);
     }
@@ -521,6 +535,7 @@ public class OfflineNarrationExportActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        stopLibraryPlayback();
         if (previewTts != null) {
             try { previewTts.stop(); previewTts.shutdown(); } catch (Exception ignored) { }
             previewTts = null;
@@ -555,6 +570,70 @@ public class OfflineNarrationExportActivity extends Activity {
         long minutes = seconds / 60L;
         seconds %= 60L;
         return minutes > 0 ? minutes + " মিনিট " + seconds + " সেকেন্ড" : seconds + " সেকেন্ড";
+    }
+
+    private void showAudioLibrary() {
+        File folder = new File(getFilesDir(), "narration");
+        File[] files = folder.listFiles((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".wav"));
+        if (files == null || files.length == 0) {
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("Audio Library")
+                .setMessage("এখনো কোনো narration WAV তৈরি হয়নি। TTS তৈরি করলে এখানে জমা থাকবে।")
+                .setPositiveButton("ঠিক আছে", null).show();
+            return;
+        }
+        java.util.Arrays.sort(files, (left, right) -> Long.compare(right.lastModified(), left.lastModified()));
+        String[] labels = new String[files.length];
+        for (int i = 0; i < files.length; i++) {
+            labels[i] = files[i].getName() + "\n" +
+                android.text.format.Formatter.formatShortFileSize(this, files[i].length()) +
+                " • " + android.text.format.DateFormat.format("dd MMM yyyy, hh:mm a", files[i].lastModified());
+        }
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Audio Library — " + files.length + "টি")
+            .setItems(labels, (dialog, which) -> playLibraryFile(files[which]))
+            .setNegativeButton("বন্ধ", null)
+            .show();
+    }
+
+    private void playLibraryFile(File file) {
+        stopLibraryPlayback();
+        if (file == null || !file.exists()) {
+            status.setText("Audio file পাওয়া যায়নি।");
+            return;
+        }
+        try {
+            libraryPlayer = new MediaPlayer();
+            libraryPlayer.setDataSource(file.getAbsolutePath());
+            libraryPlayer.setOnPreparedListener(player -> {
+                player.start();
+                status.setText("Audio Library থেকে চলছে: " + file.getName());
+            });
+            libraryPlayer.setOnCompletionListener(player -> {
+                status.setText("Audio playback সম্পন্ন: " + file.getName());
+                stopLibraryPlayback();
+            });
+            libraryPlayer.setOnErrorListener((player, what, extra) -> {
+                status.setText("Audio playback চালানো যায়নি।");
+                stopLibraryPlayback();
+                return true;
+            });
+            libraryPlayer.prepareAsync();
+            status.setText("Audio প্রস্তুত হচ্ছে...");
+        } catch (Exception e) {
+            status.setText("Audio খোলা যায়নি: " + e.getMessage());
+            stopLibraryPlayback();
+        }
+    }
+
+    private void stopLibraryPlayback() {
+        if (libraryPlayer != null) {
+            try {
+                if (libraryPlayer.isPlaying()) libraryPlayer.stop();
+            } catch (Exception ignored) { }
+            try { libraryPlayer.release(); } catch (Exception ignored) { }
+            libraryPlayer = null;
+        }
     }
 
     private void exportSubtitles() {
