@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -26,8 +27,15 @@ public class OfflineVideoWorkspaceActivity extends Activity {
         page.addView(button, params);
     }
 
+    private java.util.ArrayList<String> imagePaths;
+    private String narrationText = "";
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        imagePaths = getIntent().getStringArrayListExtra("mythrix_image_paths");
+        if (imagePaths == null) imagePaths = new java.util.ArrayList<>();
+        narrationText = getIntent().getStringExtra("mythrix_narration");
+        if (narrationText == null) narrationText = "";
         ScrollView scroll = new ScrollView(this);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -48,9 +56,38 @@ public class OfflineVideoWorkspaceActivity extends Activity {
         note.setPadding(0, dp(14), 0, dp(18));
         page.addView(note);
 
-        addButton(page, "১) ছবি + Offline TTS Audio → MP4 Slideshow", ImageSlideshowActivity.class);
-        addButton(page, "২) Existing Video + Narration → MP4", NarrationVideoExportActivity.class);
-        addButton(page, "৩) Video Cut / Multiple Clips Merge", OfflineVideoEditorActivity.class);
+        TextView assets = new TextView(this);
+        assets.setText("এই প্রজেক্টের স্ক্রিপ্ট: " + (narrationText.trim().isEmpty() ? "পাওয়া যায়নি" : narrationText.length() + " অক্ষর") + "\\nইমপোর্ট করা ছবি: " + imagePaths.size() + "টি");
+        assets.setTextColor(Color.rgb(255, 190, 70));
+        assets.setPadding(0, dp(4), 0, dp(12));
+        page.addView(assets);
+
+        Button tts = new Button(this);
+        tts.setText("১) Saved Script → Offline TTS WAV");
+        tts.setAllCaps(false);
+        tts.setOnClickListener(v -> {
+            if (narrationText.trim().isEmpty()) {
+                android.widget.Toast.makeText(this, "এই প্রজেক্টে narration script নেই।", android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            Intent intent = new Intent(this, OfflineNarrationExportActivity.class);
+            intent.putExtra("mythrix_narration", narrationText);
+            startActivity(intent);
+        });
+        page.addView(tts, new LinearLayout.LayoutParams(-1, -2));
+
+        Button slideshow = new Button(this);
+        slideshow.setText("২) Imported Images + Offline WAV → MP4");
+        slideshow.setAllCaps(false);
+        slideshow.setOnClickListener(v -> {
+            Intent intent = new Intent(this, ImageSlideshowActivity.class);
+            intent.putStringArrayListExtra("mythrix_image_paths", imagePaths);
+            startActivity(intent);
+        });
+        page.addView(slideshow, new LinearLayout.LayoutParams(-1, -2));
+
+        addButton(page, "৩) Existing Video + Narration → MP4", NarrationVideoExportActivity.class);
+        addButton(page, "৪) Video Cut / Multiple Clips Merge", OfflineVideoEditorActivity.class);
 
         TextView limits = new TextView(this);
         limits.setText("নোট: বর্তমান এডিটরগুলো স্থানীয়ভাবে ভিডিও তৈরি, অডিও যোগ, কাট ও merge করতে পারে। স্বয়ংক্রিয় scene selection, advanced effects এবং subtitle burn-in আরও উন্নত করার কাজ আলাদা ধাপে করতে হবে।");
