@@ -628,14 +628,19 @@ public class OfflineNarrationExportActivity extends Activity {
 
     private void previewVoice() {
         if (previewTts != null) {
-            previewTts.stop();
-            previewTts.shutdown();
+            try { previewTts.stop(); previewTts.shutdown(); } catch (Exception ignored) { }
             previewTts = null;
         }
         int selected = languageChoice == null ? 0 : languageChoice.getSelectedItemPosition();
         String tag = selected == 1 ? "en-US" : (selected == 2 ? "bn-BD" : "hi-IN");
         Locale locale = Locale.forLanguageTag(tag);
-        status.setText("Offline voice preview প্রস্তুত হচ্ছে...");
+        int voiceIndex = offlineVoiceChoice == null ? -1 : offlineVoiceChoice.getSelectedItemPosition();
+        if (voiceIndex < 0 || voiceIndex >= installedOfflineVoices.size()) {
+            status.setText("এই ভাষার Offline voice নির্বাচন করা নেই। আগে voice list থেকে একটি voice বেছে নাও।");
+            return;
+        }
+        final String selectedVoiceName = installedOfflineVoices.get(voiceIndex).getName();
+        status.setText("নির্বাচিত Offline voice preview প্রস্তুত হচ্ছে...");
         previewTts = new TextToSpeech(this, result -> {
             if (previewTts == null) return;
             if (result != TextToSpeech.SUCCESS) {
@@ -648,20 +653,19 @@ public class OfflineNarrationExportActivity extends Activity {
                 status.setText("এই ভাষার voice data ইনস্টল নেই। Android TTS settings দেখো।");
                 return;
             }
-            Voice localVoice = null;
+            Voice selectedVoice = null;
             java.util.Set<Voice> voices = previewTts.getVoices();
             if (voices != null) {
                 for (Voice voice : voices) {
                     if (voice == null || voice.isNetworkConnectionRequired()) continue;
-                    Locale voiceLocale = voice.getLocale();
-                    if (voiceLocale != null && voiceLocale.getLanguage().equals(locale.getLanguage())) {
-                        localVoice = voice;
-                        if (locale.getCountry().equalsIgnoreCase(voiceLocale.getCountry())) break;
+                    if (selectedVoiceName.equals(voice.getName())) {
+                        selectedVoice = voice;
+                        break;
                     }
                 }
             }
-            if (localVoice == null || previewTts.setVoice(localVoice) == TextToSpeech.ERROR) {
-                status.setText("এই ভাষার Offline voice পাওয়া যায়নি।");
+            if (selectedVoice == null || previewTts.setVoice(selectedVoice) == TextToSpeech.ERROR) {
+                status.setText("নির্বাচিত Offline voice এখন পাওয়া যাচ্ছে না। Voice list আবার Refresh করো।");
                 return;
             }
             previewTts.setSpeechRate(fastMode != null && fastMode.isChecked() ? 1.15f : 1.0f);
@@ -671,7 +675,7 @@ public class OfflineNarrationExportActivity extends Activity {
                 : "Mythrix mein aapka swagat hai. Aaiye, anjaani duniya ko explore karein.");
             int speakResult = previewTts.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "MYTHRIX_PREVIEW");
             status.setText(speakResult == TextToSpeech.ERROR
-                ? "Voice preview চালানো যায়নি।" : "Offline voice preview চলছে...");
+                ? "Voice preview চালানো যায়নি।" : "নির্বাচিত Offline voice preview চলছে...");
         });
     }
 
