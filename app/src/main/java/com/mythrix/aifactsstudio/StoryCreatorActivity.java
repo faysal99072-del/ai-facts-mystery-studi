@@ -72,6 +72,12 @@ public class StoryCreatorActivity extends Activity {
         make.setOnClickListener(v -> generateBlueprint());
         page.addView(make, params());
 
+        Button aiWrite = new Button(this);
+        aiWrite.setText("AI দিয়ে পূর্ণ গল্প তৈরি");
+        aiWrite.setAllCaps(false);
+        aiWrite.setOnClickListener(v -> confirmAiStory());
+        page.addView(aiWrite, params());
+
         Button copy = new Button(this);
         copy.setText("BLUEPRINT COPY");
         copy.setAllCaps(false);
@@ -197,6 +203,37 @@ public class StoryCreatorActivity extends Activity {
             + "NOTE\nThis is an offline planning blueprint and AI prompt. It is not a completed story or AI-generated chapter.\n";
         output.setText(latest);
         status.setText("Blueprint তৈরি হয়েছে। চাইলে Copy বা TXT Export করো।");
+    }
+
+
+    private void confirmAiStory() {
+        if (latest.isEmpty()) generateBlueprint();
+        if (latest.isEmpty()) return;
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("AI গল্প তৈরি")
+            .setMessage("গল্পের ধারণা ও চরিত্রের তথ্য Gemini-তে পাঠানো হবে। ব্যক্তিগত তথ্য দিও না। API key/account-এর মালিক অভিভাবক হলে তাঁর অনুমতি নিয়ে চালাও।")
+            .setNegativeButton("বাতিল", null)
+            .setPositiveButton("সম্মতি দিয়ে চালাও", (dialog, which) -> generateAiStory())
+            .show();
+    }
+
+    private void generateAiStory() {
+        String prompt = "You are an original fiction writer for Mythrix. Write a complete, engaging and coherent original story using the following user-created blueprint. Preserve the supplied character names and premise. Do not copy existing books, comics, manhwa, films or copyrighted characters. Build a clear opening, escalating conflict, meaningful climax and satisfying ending. Use natural prose in the requested language. Do not claim factual events.\n\n"
+            + latest + "\n\nReturn only the finished original story with a title and clear chapter/scene breaks.";
+        status.setText("AI-তে গল্পের অনুরোধ পাঠানো হচ্ছে... ইন্টারনেট চালু রাখো।");
+        new Thread(() -> {
+            try {
+                String result = AiProviderClient.generate(this, prompt);
+                runOnUiThread(() -> {
+                    latest = "MYTHRIX • AI GENERATED ORIGINAL STORY\n\n" + result;
+                    output.setText(latest);
+                    status.setText("AI গল্প তৈরি হয়েছে। পড়ে যাচাই করো; TXT Export দিয়ে সেভ করতে পারো।");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("AI গল্প তৈরি হয়নি: " + e.getMessage()
+                    + " — Gemini Settings, internet, model name ও quota পরীক্ষা করো।"));
+            }
+        }).start();
     }
 
     private void copyBlueprint() {
