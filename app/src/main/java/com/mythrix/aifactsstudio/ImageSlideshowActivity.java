@@ -20,6 +20,8 @@ import java.util.Locale;
 
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.effect.Presentation;
+import androidx.media3.transformer.Effects;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.EditedMediaItem;
 import androidx.media3.transformer.EditedMediaItemSequence;
@@ -229,6 +231,11 @@ public class ImageSlideshowActivity extends Activity {
                     .build();
                 EditedMediaItem edited = new EditedMediaItem.Builder(image)
                     .setFrameRate(30)
+                    .setEffects(new Effects(
+                        ImmutableSet.of(),
+                        java.util.Collections.singletonList(
+                            Presentation.createForWidthAndHeight(
+                                1920, 1080, Presentation.LAYOUT_SCALE_TO_FIT))))
                     .build();
                 videoBuilder.addItem(edited);
             }
