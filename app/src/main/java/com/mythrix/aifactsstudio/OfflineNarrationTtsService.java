@@ -3,6 +3,7 @@ package com.mythrix.aifactsstudio;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.os.Build;
@@ -214,6 +215,14 @@ public class OfflineNarrationTtsService extends Service {
         }
     }
 
+    private PendingIntent createOpenPendingIntent() {
+        Intent open = new Intent(this, OfflineNarrationExportActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getActivity(this, 7402, open, flags);
+    }
+
     private Notification buildNotification(String text, int percent) {
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             ? new Notification.Builder(this, CHANNEL_ID)
@@ -221,6 +230,7 @@ public class OfflineNarrationTtsService extends Service {
         builder.setContentTitle("Mythrix — Offline TTS")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentIntent(createOpenPendingIntent())
             .setOngoing(percent < 100)
             .setProgress(100, percent, false);
         return builder.build();
@@ -239,6 +249,7 @@ public class OfflineNarrationTtsService extends Service {
         builder.setContentTitle("Mythrix — TTS সম্পন্ন")
             .setContentText("তোমার narration WAV তৈরি হয়েছে। অ্যাপে ফিরে Export করো।")
             .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentIntent(createOpenPendingIntent())
             .setAutoCancel(true)
             .setOngoing(false);
         NotificationManager manager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
