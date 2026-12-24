@@ -1,17 +1,3 @@
-
 plugins {
-    id 'com.android.application' version '8.10.1'
-}
-
-android {
-    namespace 'com.mythrix.aifactsstudio'
-    compileSdk 35
-
-    defaultConfig {
-        applicationId 'com.mythrix.aifactsstudio'
-        minSdk 23
-        targetSdk 28
-        versionCode 1
-        versionName '1.0'
-    }
+    id 'com.android.application' version '8.10.1' apply false
 }
