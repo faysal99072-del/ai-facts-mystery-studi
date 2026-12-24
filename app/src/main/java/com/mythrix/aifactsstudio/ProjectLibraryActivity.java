@@ -127,7 +127,7 @@ public class ProjectLibraryActivity extends Activity {
     }
 
     private void showProjects() {
-        while (page.getChildCount() > 5) page.removeViewAt(5);
+        while (page.getChildCount() > 6) page.removeViewAt(5);
         JSONArray projects = readProjects();
         if (projects.length() == 0) {
             TextView empty = new TextView(this);
