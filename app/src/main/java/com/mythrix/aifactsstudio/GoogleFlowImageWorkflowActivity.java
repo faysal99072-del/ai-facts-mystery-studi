@@ -613,8 +613,9 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             status.setText("আগে Google Flow থেকে তৈরি ছবি import করো।");
             return;
         }
-        Intent editor = new Intent(this, ImageSlideshowActivity.class);
+        Intent editor = new Intent(this, OfflineVideoWorkspaceActivity.class);
         editor.putStringArrayListExtra("mythrix_image_paths", importedPaths);
+        editor.putExtra("mythrix_narration", storyField.getText().toString().trim());
         startActivity(editor);
     }
 }
