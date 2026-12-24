@@ -144,6 +144,8 @@ public class OneCommandVideoActivity extends Activity {
             if (story.isEmpty()) story = sourceField.getText().toString();
             Intent flow = new Intent(this, GoogleFlowImageWorkflowActivity.class);
             flow.putExtra("story_text", story);
+            try { flow.putExtra("duration_minutes", Integer.parseInt(durationField.getText().toString().trim())); }
+            catch (Exception ignored) { flow.putExtra("duration_minutes", 1); }
             startActivity(flow);
         });
         page.addView(flowImageWorkflow, params());
@@ -680,7 +682,7 @@ public class OneCommandVideoActivity extends Activity {
         }
         if (parts.isEmpty()) parts.add(source);
 
-        int sceneCount = Math.max(1, Math.min(240, minutes * 4));
+        int sceneCount = Math.max(minutes * 7, Math.min(240, minutes * 8));
         StringBuilder plan = new StringBuilder();
         plan.append("MYTHRIX SCENE-BY-SCENE PLAN\n");
         plan.append("==========================\n");
