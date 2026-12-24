@@ -24,6 +24,7 @@ public class OneCommandVideoActivity extends Activity {
     private EditText commandField, sourceField, durationField, languageField;
     private TextView status;
     private String latestBrief = "";
+    private String latestScenePlan = "";
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -80,6 +81,18 @@ public class OneCommandVideoActivity extends Activity {
         save.setAllCaps(false);
         save.setOnClickListener(v -> saveBrief());
         page.addView(save, params());
+
+        Button scenes = new Button(this);
+        scenes.setText("দৃশ্যভিত্তিক Scene Plan তৈরি");
+        scenes.setAllCaps(false);
+        scenes.setOnClickListener(v -> createScenePlan());
+        page.addView(scenes, params());
+
+        Button saveScenes = new Button(this);
+        saveScenes.setText("Scene Plan Export");
+        saveScenes.setAllCaps(false);
+        saveScenes.setOnClickListener(v -> saveScenePlan());
+        page.addView(saveScenes, params());
 
         status = new TextView(this);
         status.setText("অবস্থা: এখনো কোনো প্রজেক্ট তৈরি হয়নি।");
@@ -161,6 +174,72 @@ public class OneCommandVideoActivity extends Activity {
         Toast.makeText(this, "Production brief ready", Toast.LENGTH_SHORT).show();
     }
 
+    private void createScenePlan() {
+        String source = sourceField.getText().toString().trim();
+        if (source.isEmpty()) {
+            status.setText("আগে গল্প বা Chapter Text দাও।");
+            return;
+        }
+        int minutes;
+        try {
+            minutes = Integer.parseInt(durationField.getText().toString().trim());
+            if (minutes < 1 || minutes > 60) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            status.setText("ভিডিওর দৈর্ঘ্য ১ থেকে ৬০ মিনিটের মধ্যে দাও।");
+            return;
+        }
+
+        // Offline segmentation only; it does not invent story events.
+        String[] sentences = source.split("(?<=[.!?।])\\s+|\\n+");
+        java.util.ArrayList<String> parts = new java.util.ArrayList<>();
+        for (String sentence : sentences) {
+            String item = sentence.trim();
+            if (!item.isEmpty()) parts.add(item);
+        }
+        if (parts.isEmpty()) parts.add(source);
+
+        int sceneCount = Math.max(1, Math.min(240, minutes * 4));
+        StringBuilder plan = new StringBuilder();
+        plan.append("MYTHRIX SCENE-BY-SCENE PLAN\n");
+        plan.append("==========================\n");
+        plan.append("Duration: ").append(minutes).append(" minutes\n");
+        plan.append("Scenes: ").append(sceneCount).append("\n");
+        plan.append("Narration language: ").append(languageField.getText().toString().trim()).append("\n");
+        plan.append("Mode: Offline text organization; verify visuals and narration before export.\n\n");
+
+        for (int i = 0; i < sceneCount; i++) {
+            int from = (int)(((long)i * parts.size()) / sceneCount);
+            int to = (int)(((long)(i + 1) * parts.size()) / sceneCount);
+            if (to <= from && from < parts.size()) to = from + 1;
+            plan.append("SCENE ").append(i + 1).append(" (").append(i * 15)
+                .append("-").append((i + 1) * 15).append(" sec)\n");
+            if (from >= parts.size()) {
+                plan.append("Narration: [Add a short transition or pause after reviewing the story.]\n");
+            } else {
+                for (int j = from; j < Math.min(to, parts.size()); j++) {
+                    plan.append("Narration: ").append(parts.get(j)).append("\n");
+                }
+            }
+            plan.append("Visual direction: Choose a licensed or original visual that accurately represents this narration. Keep character appearance and scene continuity consistent.\n");
+            plan.append("Editing: Use a clean cut or a subtle transition; keep subtitles synchronized with the final voice track.\n\n");
+        }
+        latestScenePlan = plan.toString();
+        status.setText("অফলাইন Scene Plan তৈরি হয়েছে: " + sceneCount + "টি scene। এটি এখনো ভিডিও render করেনি।");
+        Toast.makeText(this, "Scene plan ready", Toast.LENGTH_SHORT).show();
+    }
+
+    private void saveScenePlan() {
+        if (latestScenePlan.isEmpty()) {
+            createScenePlan();
+            if (latestScenePlan.isEmpty()) return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.setType("text/plain");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.putExtra(Intent.EXTRA_TITLE, "Mythrix_Scene_Plan.txt");
+        startActivityForResult(intent, 502);
+    }
+
     private void saveBrief() {
         if (latestBrief.isEmpty()) {
             prepareBrief();
@@ -176,14 +255,15 @@ public class OneCommandVideoActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == SAVE_BRIEF && resultCode == RESULT_OK && data != null) {
+        if ((requestCode == SAVE_BRIEF || requestCode == 502) && resultCode == RESULT_OK && data != null) {
             try {
                 Uri uri = data.getData();
                 OutputStream out = getContentResolver().openOutputStream(uri);
                 if (out == null) throw new Exception("ফাইল খোলা যায়নি");
-                out.write(latestBrief.getBytes("UTF-8"));
+                String content = requestCode == SAVE_BRIEF ? latestBrief : latestScenePlan;
+                out.write(content.getBytes("UTF-8"));
                 out.close();
-                status.setText("প্রোডাকশন প্ল্যান সেভ হয়েছে।");
+                status.setText(requestCode == SAVE_BRIEF ? "প্রোডাকশন প্ল্যান সেভ হয়েছে।" : "Scene Plan Export হয়েছে।");
             } catch (Exception e) {
                 status.setText("সেভ করা যায়নি: " + e.getMessage());
             }
