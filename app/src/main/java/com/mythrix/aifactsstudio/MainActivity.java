@@ -107,13 +107,26 @@ public class MainActivity extends Activity {
         addButton("SAVE FULL PROJECT • JSON", v -> saveProjectFile());
         addButton("LOAD FULL PROJECT • JSON", v -> loadProjectFile());
 
-        addLabel("OFFLINE VIDEO EDITOR");
+        addLabel("OFFLINE AI WORKSPACE • TTS + VIDEO EDITING");
+        addButton("🎙 OPEN OFFLINE TTS WORKSPACE", v -> openOfflineTts());
+
+        addButton("🎬 OPEN OFFLINE VIDEO EDITING WORKSPACE", v -> {
+            Intent workspace = new Intent(this, OfflineVideoWorkspaceActivity.class);
+            startActivity(workspace);
+        });
+
+        addLabel("MORE VIDEO TOOLS");
         addButton("CREATE IMAGE + NARRATION SLIDESHOW MP4", v -> {
             Intent slideshow = new Intent(this, ImageSlideshowActivity.class);
             startActivity(slideshow);
         });
 
-        addButton("OPEN VIDEO CUTTER", v -> {
+        addButton("ADD NARRATION TO VIDEO • MP4 EXPORT", v -> {
+            Intent render = new Intent(this, NarrationVideoExportActivity.class);
+            startActivity(render);
+        });
+
+        addButton("OPEN VIDEO CUTTER / MERGE", v -> {
             Intent editor = new Intent(this, OfflineVideoEditorActivity.class);
             startActivity(editor);
         });
