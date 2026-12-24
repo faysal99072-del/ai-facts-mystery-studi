@@ -6,7 +6,6 @@ import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
-import android.speech.tts.TextToSpeech;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.text.Editable;
@@ -24,8 +23,6 @@ public class MainActivity extends Activity {
 
     LinearLayout root;
     EditText novelUrl, chapterText, narrationText;
-    TextToSpeech tts;
-    boolean ttsReady = false;
     ExecutorService executor = Executors.newSingleThreadExecutor();
     SharedPreferences draftPrefs;
     boolean restoringDraft = false;
@@ -37,13 +34,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        tts = new TextToSpeech(this, status -> {
-            if (status == TextToSpeech.SUCCESS) {
-                int result = tts.setLanguage(new Locale("hi", "IN"));
-                ttsReady = result != TextToSpeech.LANG_MISSING_DATA
-                    && result != TextToSpeech.LANG_NOT_SUPPORTED;
-            }
-        });
         buildUI();
     }
 
@@ -100,18 +90,19 @@ public class MainActivity extends Activity {
         narrationText.setPadding(dp(12), dp(12), dp(12), dp(12));
         root.addView(narrationText, params());
 
-        addButton("SPEAK HINDI OFFLINE", v -> speak());
-        addButton("CREATE OFFLINE NARRATION WAV", v -> {
-            Intent narrationExport = new Intent(this, OfflineNarrationExportActivity.class);
-            narrationExport.putExtra("mythrix_narration", narrationText.getText().toString());
-            startActivity(narrationExport);
-        });
+        addButton("OPEN BACKGROUND OFFLINE TTS", v -> openOfflineTts());
+        addButton("CREATE OFFLINE NARRATION WAV", v -> openOfflineTts());
 
         addButton("ADD NARRATION TO VIDEO • MP4 EXPORT", v -> {
             Intent render = new Intent(this, NarrationVideoExportActivity.class);
             startActivity(render);
         });
-        addButton("STOP VOICE", v -> { if (tts != null) tts.stop(); });
+        addButton("STOP BACKGROUND TTS", v -> {
+            Intent stop = new Intent(this, OfflineNarrationTtsService.class);
+            stop.setAction(OfflineNarrationTtsService.ACTION_CANCEL);
+            startService(stop);
+            Toast.makeText(this, "TTS বন্ধ করার অনুরোধ পাঠানো হয়েছে", Toast.LENGTH_SHORT).show();
+        });
         addButton("SAVE NARRATION", v -> saveFile());
         addButton("SAVE FULL PROJECT • JSON", v -> saveProjectFile());
         addButton("LOAD FULL PROJECT • JSON", v -> loadProjectFile());
@@ -352,20 +343,15 @@ public class MainActivity extends Activity {
         }
     }
 
-    void speak() {
+    void openOfflineTts() {
         String text = narrationText.getText().toString().trim();
         if (text.isEmpty()) {
-            Toast.makeText(this, "Enter Hindi narration first", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "আগে Roman Hindi narration দাও", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!ttsReady) {
-            Toast.makeText(this, "Hindi TTS voice is unavailable. Install Hindi voice data.",
-                Toast.LENGTH_LONG).show();
-            return;
-        }
-        tts.stop();
-        tts.setSpeechRate(0.92f);
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "MYTHRIX_TTS");
+        Intent narrationExport = new Intent(this, OfflineNarrationExportActivity.class);
+        narrationExport.putExtra("mythrix_narration", text);
+        startActivity(narrationExport);
     }
 
     void saveFile() {
@@ -412,7 +398,6 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (tts != null) { tts.stop(); tts.shutdown(); }
         executor.shutdownNow();
         super.onDestroy();
     }
