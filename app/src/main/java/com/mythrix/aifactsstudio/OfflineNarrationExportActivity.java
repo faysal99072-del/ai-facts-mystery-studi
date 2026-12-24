@@ -658,6 +658,12 @@ public class OfflineNarrationExportActivity extends Activity {
         sortChoice.setAdapter(sortAdapter);
         content.addView(sortChoice, new LinearLayout.LayoutParams(-1, dp(48)));
 
+        TextView libraryHint = new TextView(this);
+        libraryHint.setText("Export-এর জন্য ট্যাপ করে একাধিক ফাইল নির্বাচন করো। Play / Rename / Delete-এর জন্য ফাইলে লং-প্রেস করো।");
+        libraryHint.setTextColor(Color.LTGRAY);
+        libraryHint.setPadding(0, dp(6), 0, dp(6));
+        content.addView(libraryHint);
+
         ListView list = new ListView(this);
         list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
