@@ -49,6 +49,8 @@ public class OfflineNarrationExportActivity extends Activity {
     private TextToSpeech previewTts;
     private Button exportAudioButton;
     private File audioFile;
+    private final java.util.ArrayList<File> batchExportQueue = new java.util.ArrayList<>();
+    private int batchExportIndex = 0;
     private MediaPlayer libraryPlayer;
     private SeekBar librarySeekBar;
     private TextView libraryPlaybackTime;
@@ -636,7 +638,6 @@ public class OfflineNarrationExportActivity extends Activity {
                 .setPositiveButton("ঠিক আছে", null).show();
             return;
         }
-        java.util.Arrays.sort(files, (left, right) -> Long.compare(right.lastModified(), left.lastModified()));
         final java.util.ArrayList<File> allFiles = new java.util.ArrayList<>();
         java.util.Collections.addAll(allFiles, files);
         final java.util.ArrayList<File> filteredFiles = new java.util.ArrayList<>(allFiles);
@@ -649,11 +650,32 @@ public class OfflineNarrationExportActivity extends Activity {
         search.setHint("অডিওর নাম লিখে খুঁজুন...");
         content.addView(search, new LinearLayout.LayoutParams(-1, dp(52)));
 
+        Spinner sortChoice = new Spinner(this);
+        String[] sortOptions = {"নতুন আগে", "পুরোনো আগে", "নাম: A–Z", "নাম: Z–A", "দীর্ঘ অডিও আগে", "ছোট অডিও আগে"};
+        ArrayAdapter<String> sortAdapter = new ArrayAdapter<>(this,
+            android.R.layout.simple_spinner_item, sortOptions);
+        sortAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        sortChoice.setAdapter(sortAdapter);
+        content.addView(sortChoice, new LinearLayout.LayoutParams(-1, dp(48)));
+
         ListView list = new ListView(this);
+        list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-            android.R.layout.simple_list_item_1, buildAudioLabels(filteredFiles));
+            android.R.layout.simple_list_item_multiple_choice, buildAudioLabels(filteredFiles));
         list.setAdapter(adapter);
-        content.addView(list, new LinearLayout.LayoutParams(-1, dp(320)));
+        content.addView(list, new LinearLayout.LayoutParams(-1, dp(300)));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button exportSelected = new Button(this);
+        exportSelected.setText("নির্বাচিত Export");
+        exportSelected.setAllCaps(false);
+        Button clearSelection = new Button(this);
+        clearSelection.setText("নির্বাচন বাতিল");
+        clearSelection.setAllCaps(false);
+        actions.addView(exportSelected, new LinearLayout.LayoutParams(0, -2, 1f));
+        actions.addView(clearSelection, new LinearLayout.LayoutParams(0, -2, 1f));
+        content.addView(actions);
 
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
             .setTitle("Audio Library — " + files.length + "টি")
@@ -661,29 +683,70 @@ public class OfflineNarrationExportActivity extends Activity {
             .setNegativeButton("বন্ধ", null)
             .create();
 
+        Runnable refreshList = () -> {
+            String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            filteredFiles.clear();
+            for (File file : allFiles) {
+                if (file.getName().toLowerCase(Locale.ROOT).contains(query)) filteredFiles.add(file);
+            }
+            sortAudioFiles(filteredFiles, sortChoice.getSelectedItemPosition());
+            adapter.clear();
+            adapter.addAll(buildAudioLabels(filteredFiles));
+            adapter.notifyDataSetChanged();
+            list.clearChoices();
+        };
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
-                String query = value.toString().trim().toLowerCase(Locale.ROOT);
-                filteredFiles.clear();
-                for (File file : allFiles) {
-                    if (file.getName().toLowerCase(Locale.ROOT).contains(query)) filteredFiles.add(file);
-                }
-                adapter.clear();
-                adapter.addAll(buildAudioLabels(filteredFiles));
-                adapter.notifyDataSetChanged();
-            }
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) { refreshList.run(); }
             @Override public void afterTextChanged(Editable value) { }
         });
-
-        list.setOnItemClickListener((parent, view, position, id) -> {
+        sortChoice.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                refreshList.run();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        list.setOnItemLongClickListener((parent, view, position, id) -> {
             if (position >= 0 && position < filteredFiles.size()) {
-                File selected = filteredFiles.get(position);
-                dialog.dismiss();
-                showAudioFileActions(selected);
+                showAudioFileActions(filteredFiles.get(position));
+                return true;
+            }
+            return false;
+        });
+        exportSelected.setOnClickListener(v -> {
+            batchExportQueue.clear();
+            for (int i = 0; i < filteredFiles.size(); i++) {
+                if (list.isItemChecked(i) && filteredFiles.get(i).exists()) {
+                    batchExportQueue.add(filteredFiles.get(i));
+                }
+            }
+            if (batchExportQueue.isEmpty()) {
+                status.setText("Export করার জন্য অন্তত একটি অডিও নির্বাচন করো।");
+                return;
+            }
+            batchExportIndex = 0;
+            dialog.dismiss();
+            requestNextBatchExport();
+        });
+        clearSelection.setOnClickListener(v -> list.clearChoices());
+        sortAudioFiles(filteredFiles, 0);
+        adapter.clear();
+        adapter.addAll(buildAudioLabels(filteredFiles));
+        adapter.notifyDataSetChanged();
+        dialog.show();
+    }
+
+    private void sortAudioFiles(java.util.ArrayList<File> files, int mode) {
+        java.util.Collections.sort(files, (left, right) -> {
+            switch (mode) {
+                case 1: return Long.compare(left.lastModified(), right.lastModified());
+                case 2: return left.getName().compareToIgnoreCase(right.getName());
+                case 3: return right.getName().compareToIgnoreCase(left.getName());
+                case 4: return Long.compare(readAudioDuration(right), readAudioDuration(left));
+                case 5: return Long.compare(readAudioDuration(left), readAudioDuration(right));
+                default: return Long.compare(right.lastModified(), left.lastModified());
             }
         });
-        dialog.show();
     }
 
     private java.util.ArrayList<String> buildAudioLabels(java.util.ArrayList<File> files) {
@@ -907,6 +970,28 @@ public class OfflineNarrationExportActivity extends Activity {
         return String.format(Locale.US, "%02d:%02d:%02d,%03d", hours, minutes, seconds, millis);
     }
 
+    private void requestNextBatchExport() {
+        if (batchExportIndex >= batchExportQueue.size()) {
+            int count = batchExportQueue.size();
+            batchExportQueue.clear();
+            batchExportIndex = 0;
+            status.setText(count + "টি WAV ফাইলের Batch Export সম্পন্ন হয়েছে।");
+            return;
+        }
+        File next = batchExportQueue.get(batchExportIndex);
+        if (next == null || !next.exists()) {
+            batchExportIndex++;
+            requestNextBatchExport();
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.setType("audio/wav");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.putExtra(Intent.EXTRA_TITLE, next.getName());
+        status.setText("Batch Export: " + (batchExportIndex + 1) + "/" + batchExportQueue.size());
+        startActivityForResult(intent, EXPORT_AUDIO);
+    }
+
     private void askExport() {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.setType("audio/wav");
@@ -917,8 +1002,15 @@ public class OfflineNarrationExportActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (result != RESULT_OK || data == null
-                || (request != EXPORT_AUDIO && request != EXPORT_SRT)) return;
+        if (request != EXPORT_AUDIO && request != EXPORT_SRT) return;
+        if (result != RESULT_OK || data == null) {
+            if (request == EXPORT_AUDIO && !batchExportQueue.isEmpty()) {
+                batchExportQueue.clear();
+                batchExportIndex = 0;
+                status.setText("Batch Export বাতিল করা হয়েছে।");
+            }
+            return;
+        }
         Uri uri = data.getData();
         if (uri == null) {
             status.setText("Export location পাওয়া যায়নি। আবার চেষ্টা করো।");
@@ -932,7 +1024,10 @@ public class OfflineNarrationExportActivity extends Activity {
         try (OutputStream out = getContentResolver().openOutputStream(uri)) {
             if (out == null) throw new Exception("ফাইল খোলা যায়নি");
             if (request == EXPORT_AUDIO) {
-                try (FileInputStream in = new FileInputStream(audioFile)) {
+                File source = !batchExportQueue.isEmpty()
+                    ? batchExportQueue.get(batchExportIndex) : audioFile;
+                if (source == null || !source.exists()) throw new Exception("অডিও ফাইল পাওয়া যায়নি");
+                try (FileInputStream in = new FileInputStream(source)) {
                     byte[] buffer = new byte[8192];
                     int count;
                     while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
@@ -941,9 +1036,14 @@ public class OfflineNarrationExportActivity extends Activity {
                 out.write(buildEstimatedSrt(script.getText().toString().trim()).getBytes("UTF-8"));
             }
             out.flush();
-            status.setText(request == EXPORT_AUDIO
-                ? "WAV narration export সম্পন্ন হয়েছে।"
-                : "Estimated SRT export হয়েছে। ভিডিওর ভয়েসের সঙ্গে timing মিলিয়ে নিও।");
+            if (request == EXPORT_AUDIO && !batchExportQueue.isEmpty()) {
+                batchExportIndex++;
+                requestNextBatchExport();
+            } else {
+                status.setText(request == EXPORT_AUDIO
+                    ? "WAV narration export সম্পন্ন হয়েছে।"
+                    : "Estimated SRT export হয়েছে। ভিডিওর ভয়েসের সঙ্গে timing মিলিয়ে নিও।");
+            }
         } catch (Exception e) {
             status.setText("Export ব্যর্থ: " + e.getMessage());
         }
