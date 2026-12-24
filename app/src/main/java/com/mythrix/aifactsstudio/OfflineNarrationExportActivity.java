@@ -880,6 +880,18 @@ public class OfflineNarrationExportActivity extends Activity {
         actions.addView(clearSelection, new LinearLayout.LayoutParams(0, -2, 1f));
         content.addView(actions);
 
+        LinearLayout maintenanceActions = new LinearLayout(this);
+        maintenanceActions.setOrientation(LinearLayout.HORIZONTAL);
+        Button refreshLibrary = new Button(this);
+        refreshLibrary.setText("Refresh");
+        refreshLibrary.setAllCaps(false);
+        Button duplicateCheck = new Button(this);
+        duplicateCheck.setText("Duplicate Check");
+        duplicateCheck.setAllCaps(false);
+        maintenanceActions.addView(refreshLibrary, new LinearLayout.LayoutParams(0, -2, 1f));
+        maintenanceActions.addView(duplicateCheck, new LinearLayout.LayoutParams(0, -2, 1f));
+        content.addView(maintenanceActions);
+
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
             .setTitle("Audio Library — " + files.length + "টি")
             .setView(content)
@@ -899,6 +911,63 @@ public class OfflineNarrationExportActivity extends Activity {
             list.clearChoices();
             storageSummary.setText(buildAudioStorageSummary(allFiles.toArray(new File[0])));
         };
+        refreshLibrary.setOnClickListener(v -> {
+            File[] latest = folder.listFiles((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".wav"));
+            allFiles.clear();
+            if (latest != null) {
+                for (File file : latest) if (file.isFile() && file.canRead()) allFiles.add(file);
+            }
+            refreshList.run();
+            dialog.setTitle("Audio Library — " + allFiles.size() + "টি");
+            status.setText("Audio Library রিফ্রেশ হয়েছে।");
+        });
+        duplicateCheck.setOnClickListener(v -> {
+            java.util.ArrayList<File> snapshot = new java.util.ArrayList<>(allFiles);
+            status.setText("Duplicate Audio পরীক্ষা হচ্ছে...");
+            new Thread(() -> {
+                String report;
+                try {
+                    java.util.HashMap<String, java.util.ArrayList<String>> groups = new java.util.HashMap<>();
+                    for (File candidate : snapshot) {
+                        if (candidate == null || !candidate.isFile() || !candidate.canRead()) continue;
+                        String key = candidate.length() + ":" + sha256File(candidate);
+                        java.util.ArrayList<String> names = groups.get(key);
+                        if (names == null) {
+                            names = new java.util.ArrayList<>();
+                            groups.put(key, names);
+                        }
+                        names.add(candidate.getName());
+                    }
+                    StringBuilder found = new StringBuilder();
+                    int duplicateGroups = 0;
+                    for (java.util.ArrayList<String> names : groups.values()) {
+                        if (names.size() > 1) {
+                            duplicateGroups++;
+                            found.append("\n• ");
+                            for (int i = 0; i < names.size(); i++) {
+                                if (i > 0) found.append(", ");
+                                found.append(names.get(i));
+                            }
+                        }
+                    }
+                    report = duplicateGroups == 0
+                        ? "একই কনটেন্টের কোনো Duplicate WAV পাওয়া যায়নি।"
+                        : duplicateGroups + "টি Duplicate group পাওয়া গেছে:" + found
+                            + "\nকোনো ফাইল স্বয়ংক্রিয়ভাবে মুছে ফেলা হয়নি।";
+                } catch (Exception error) {
+                    report = "Duplicate পরীক্ষা করা যায়নি: " + error.getMessage();
+                }
+                final String result = report;
+                runOnUiThread(() -> {
+                    status.setText("Duplicate Audio পরীক্ষা সম্পন্ন।");
+                    if (!isFinishing()) new android.app.AlertDialog.Builder(this)
+                        .setTitle("Duplicate Audio Report")
+                        .setMessage(result)
+                        .setPositiveButton("ঠিক আছে", null).show();
+                });
+            }, "Mythrix-Audio-Duplicate-Scan").start();
+        });
+
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) { refreshList.run(); }
@@ -1149,6 +1218,44 @@ public class OfflineNarrationExportActivity extends Activity {
             android.text.format.Formatter.formatShortFileSize(this, freeBytes);
     }
 
+    private String sha256File(File file) throws Exception {
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        try (FileInputStream input = new FileInputStream(file)) {
+            byte[] buffer = new byte[32768];
+            int count;
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+        }
+        byte[] hash = digest.digest();
+        StringBuilder value = new StringBuilder(hash.length * 2);
+        for (byte part : hash) value.append(String.format(Locale.US, "%02x", part & 0xff));
+        return value.toString();
+    }
+
+    private void validateWavForExport(File file) throws Exception {
+        if (file == null || !file.isFile() || !file.canRead() || file.length() < 44L) {
+            throw new Exception("WAV ফাইলটি পাওয়া যায়নি, পড়া যাচ্ছে না, অথবা অসম্পূর্ণ");
+        }
+        try (RandomAccessFile input = new RandomAccessFile(file, "r")) {
+            byte[] format = readWavFormat(input);
+            int blockAlign = (format[12] & 0xff) | ((format[13] & 0xff) << 8);
+            if (blockAlign <= 0) throw new Exception("WAV block alignment সঠিক নয়");
+            int dataOffset = findWavDataOffset(input);
+            input.seek(dataOffset - 4L);
+            long dataSize = readWavUInt32(input);
+            if (dataSize <= 0L || dataSize > input.length() - dataOffset) {
+                throw new Exception("WAV audio data অসম্পূর্ণ বা খালি");
+            }
+            if (dataSize % blockAlign != 0L) {
+                throw new Exception("WAV audio data block alignment-এর সঙ্গে মেলে না");
+            }
+            input.seek(4L);
+            long riffSize = readWavUInt32(input);
+            if (riffSize < 4L || riffSize > input.length() - 8L) {
+                throw new Exception("WAV RIFF size সঠিক নয়");
+            }
+        }
+    }
+
     private long readAudioDuration(File file) {
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         try {
@@ -1373,6 +1480,14 @@ public class OfflineNarrationExportActivity extends Activity {
             requestNextBatchExport();
             return;
         }
+        try {
+            validateWavForExport(next);
+        } catch (Exception invalid) {
+            batchExportQueue.clear();
+            batchExportIndex = 0;
+            status.setText("Export-এর আগে WAV যাচাই ব্যর্থ: " + invalid.getMessage());
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.setType("audio/wav");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1382,6 +1497,12 @@ public class OfflineNarrationExportActivity extends Activity {
     }
 
     private void askExport() {
+        try {
+            validateWavForExport(audioFile);
+        } catch (Exception invalid) {
+            status.setText("Export-এর আগে WAV যাচাই ব্যর্থ: " + invalid.getMessage());
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.setType("audio/wav");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
