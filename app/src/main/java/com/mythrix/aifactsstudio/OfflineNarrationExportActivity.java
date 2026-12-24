@@ -21,6 +21,9 @@ import android.widget.Spinner;
 import android.widget.ArrayAdapter;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.SeekBar;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.OutputStream;
@@ -36,6 +39,9 @@ public class OfflineNarrationExportActivity extends Activity {
     private ProgressBar progress;
     private CheckBox fastMode;
     private Spinner languageChoice;
+    private SeekBar pitchControl;
+    private TextView pitchValue;
+    private TextToSpeech previewTts;
     private Button exportAudioButton;
     private File audioFile;
     private boolean receiverRegistered = false;
@@ -161,6 +167,35 @@ public class OfflineNarrationExportActivity extends Activity {
         fastMode.setTextColor(Color.WHITE);
         fastMode.setChecked(true);
         page.addView(fastMode);
+
+        TextView pitchLabel = new TextView(this);
+        pitchLabel.setText("Voice Pitch");
+        pitchLabel.setTextColor(Color.rgb(255, 190, 70));
+        pitchLabel.setPadding(0, dp(12), 0, dp(4));
+        page.addView(pitchLabel);
+
+        pitchValue = new TextView(this);
+        pitchValue.setText("Pitch: 1.00x");
+        pitchValue.setTextColor(Color.LTGRAY);
+        page.addView(pitchValue);
+
+        pitchControl = new SeekBar(this);
+        pitchControl.setMax(60);
+        pitchControl.setProgress(30);
+        pitchControl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                pitchValue.setText(String.format(Locale.US, "Pitch: %.2fx", 0.70f + value / 100.0f));
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+        page.addView(pitchControl);
+
+        Button preview = new Button(this);
+        preview.setText("নমুনা Voice Preview");
+        preview.setAllCaps(false);
+        preview.setOnClickListener(v -> previewVoice());
+        page.addView(preview);
 
         Button create = new Button(this);
         create.setText("TTS তৈরি শুরু করো");
@@ -320,12 +355,71 @@ public class OfflineNarrationExportActivity extends Activity {
         int selectedLanguage = languageChoice == null ? 0 : languageChoice.getSelectedItemPosition();
         String localeTag = selectedLanguage == 1 ? "en-US" : (selectedLanguage == 2 ? "bn-BD" : "hi-IN");
         work.putExtra("locale_tag", localeTag);
+        float selectedPitch = pitchControl == null ? 1.0f : 0.70f + pitchControl.getProgress() / 100.0f;
+        work.putExtra("pitch", selectedPitch);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(work);
             else startService(work);
         } catch (Exception e) {
             status.setText("TTS শুরু করা যায়নি: " + e.getMessage());
         }
+    }
+
+    private void previewVoice() {
+        if (previewTts != null) {
+            previewTts.stop();
+            previewTts.shutdown();
+            previewTts = null;
+        }
+        int selected = languageChoice == null ? 0 : languageChoice.getSelectedItemPosition();
+        String tag = selected == 1 ? "en-US" : (selected == 2 ? "bn-BD" : "hi-IN");
+        Locale locale = Locale.forLanguageTag(tag);
+        status.setText("Offline voice preview প্রস্তুত হচ্ছে...");
+        previewTts = new TextToSpeech(this, result -> {
+            if (previewTts == null) return;
+            if (result != TextToSpeech.SUCCESS) {
+                status.setText("Preview engine চালু হয়নি।");
+                return;
+            }
+            int languageStatus = previewTts.setLanguage(locale);
+            if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                    languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                status.setText("এই ভাষার voice data ইনস্টল নেই। Android TTS settings দেখো।");
+                return;
+            }
+            Voice localVoice = null;
+            java.util.Set<Voice> voices = previewTts.getVoices();
+            if (voices != null) {
+                for (Voice voice : voices) {
+                    if (voice == null || voice.isNetworkConnectionRequired()) continue;
+                    Locale voiceLocale = voice.getLocale();
+                    if (voiceLocale != null && voiceLocale.getLanguage().equals(locale.getLanguage())) {
+                        localVoice = voice;
+                        if (locale.getCountry().equalsIgnoreCase(voiceLocale.getCountry())) break;
+                    }
+                }
+            }
+            if (localVoice == null || previewTts.setVoice(localVoice) == TextToSpeech.ERROR) {
+                status.setText("এই ভাষার Offline voice পাওয়া যায়নি।");
+                return;
+            }
+            previewTts.setSpeechRate(fastMode != null && fastMode.isChecked() ? 1.15f : 1.0f);
+            previewTts.setPitch(pitchControl == null ? 1.0f : 0.70f + pitchControl.getProgress() / 100.0f);
+            String sample = selected == 1 ? "Welcome to Mythrix. Let's explore the unknown."
+                : (selected == 2 ? "মিথ্রিক্সে স্বাগতম। চলুন অজানাকে খুঁজে দেখি।"
+                : "Mythrix mein aapka swagat hai. Aaiye, anjaani duniya ko explore karein.");
+            int speakResult = previewTts.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "MYTHRIX_PREVIEW");
+            status.setText(speakResult == TextToSpeech.ERROR
+                ? "Voice preview চালানো যায়নি।" : "Offline voice preview চলছে...");
+        });
+    }
+
+    @Override protected void onDestroy() {
+        if (previewTts != null) {
+            try { previewTts.stop(); previewTts.shutdown(); } catch (Exception ignored) { }
+            previewTts = null;
+        }
+        super.onDestroy();
     }
 
     private long estimateTotalDuration(int characters) {
