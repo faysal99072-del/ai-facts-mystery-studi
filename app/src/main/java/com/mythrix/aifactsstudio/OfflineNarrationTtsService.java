@@ -189,6 +189,14 @@ public class OfflineNarrationTtsService extends Service {
                 }
                 StringBuilder words = new StringBuilder();
                 for (String word : s.split("\\s+")) {
+                    if (word.length() > limit) {
+                        if (words.length() > 0) {
+                            chunks.add(words.toString());
+                            words.setLength(0);
+                        }
+                        addOversizedToken(word, limit);
+                        continue;
+                    }
                     if (words.length() > 0 && words.length() + word.length() + 1 > limit) {
                         chunks.add(words.toString());
                         words.setLength(0);
@@ -207,6 +215,21 @@ public class OfflineNarrationTtsService extends Service {
             }
         }
         if (part.length() > 0) chunks.add(part.toString());
+    }
+
+    private void addOversizedToken(String token, int limit) {
+        StringBuilder segment = new StringBuilder();
+        for (int offset = 0; offset < token.length();) {
+            int codePoint = token.codePointAt(offset);
+            int charCount = Character.charCount(codePoint);
+            if (segment.length() > 0 && segment.length() + charCount > limit) {
+                chunks.add(segment.toString());
+                segment.setLength(0);
+            }
+            segment.appendCodePoint(codePoint);
+            offset += charCount;
+        }
+        if (segment.length() > 0) chunks.add(segment.toString());
     }
 
     private void synthesizeNext() {
