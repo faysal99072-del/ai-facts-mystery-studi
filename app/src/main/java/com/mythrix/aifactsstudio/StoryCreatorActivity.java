@@ -242,8 +242,8 @@ public class StoryCreatorActivity extends Activity {
             + "Keep pacing suitable for spoken video narration, use clear scene/chapter breaks, and make transitions easy for a voice actor or TTS to read. "
             + "Do not invent factual claims when the topic is presented as nonfiction; distinguish speculation from verified facts. "
             + "If any essential detail is missing, make a small clearly reasonable creative choice without contradicting the blueprint. "
-            + "\\n\\nUSER BLUEPRINT:\\n" + latestBlueprint
-            + "\\n\\nReturn only the finished original story/video narration with a title and clear scene breaks. "
+            + "\n\nUSER BLUEPRINT:\n" + latestBlueprint
+            + "\n\nReturn only the finished original story/video narration with a title and clear scene breaks. "
             + "Do not include your quality checklist, private reasoning, or a separate explanation.";
         status.setText("Gemini গল্পটি লিখছে, নিজে quality-check করছে এবং দর্শকদের সঙ্গে স্বাভাবিক interaction যোগ করছে...");
         new Thread(() -> {
@@ -251,7 +251,7 @@ public class StoryCreatorActivity extends Activity {
                 String result = AiProviderClient.generate(this, prompt);
                 runOnUiThread(() -> {
                     aiGenerating = false;
-                    latest = "MYTHRIX • AI STORY + AUDIENCE-ENGAGEMENT EDITION\\n\\n" + result;
+                    latest = "MYTHRIX • AI STORY + AUDIENCE-ENGAGEMENT EDITION\n\n" + result;
                     output.setText(latest);
                     status.setText("গল্প তৈরি ও quality-check সম্পন্ন। Hook, মাঝের viewer interaction এবং শেষের comment question যাচাই করে নাও।");
                 });
