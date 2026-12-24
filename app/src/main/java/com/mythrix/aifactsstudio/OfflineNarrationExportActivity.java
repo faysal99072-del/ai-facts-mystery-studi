@@ -592,8 +592,88 @@ public class OfflineNarrationExportActivity extends Activity {
         }
         new android.app.AlertDialog.Builder(this)
             .setTitle("Audio Library — " + files.length + "টি")
-            .setItems(labels, (dialog, which) -> playLibraryFile(files[which]))
+            .setItems(labels, (dialog, which) -> showAudioFileActions(files[which]))
             .setNegativeButton("বন্ধ", null)
+            .show();
+    }
+
+    private void showAudioFileActions(File file) {
+        if (file == null || !file.exists()) {
+            status.setText("Audio file পাওয়া যায়নি।");
+            return;
+        }
+        String[] actions = {"Play", "Export", "Rename", "Delete"};
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(file.getName())
+            .setItems(actions, (dialog, which) -> {
+                if (which == 0) {
+                    playLibraryFile(file);
+                } else if (which == 1) {
+                    audioFile = file;
+                    exportAudioButton.setEnabled(true);
+                    askExport();
+                } else if (which == 2) {
+                    renameLibraryFile(file);
+                } else if (which == 3) {
+                    deleteLibraryFile(file);
+                }
+            })
+            .setNegativeButton("ফিরে যাও", (dialog, which) -> showAudioLibrary())
+            .show();
+    }
+
+    private void renameLibraryFile(File file) {
+        EditText nameInput = new EditText(this);
+        String currentName = file.getName();
+        int extension = currentName.toLowerCase(Locale.ROOT).endsWith(".wav")
+            ? currentName.length() - 4 : currentName.length();
+        nameInput.setSingleLine(true);
+        nameInput.setText(currentName.substring(0, extension));
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Audio-এর নতুন নাম")
+            .setView(nameInput)
+            .setPositiveButton("Save", (dialog, which) -> {
+                String safeName = nameInput.getText().toString().trim()
+                    .replaceAll("[^A-Za-z0-9._ -]", "_")
+                    .replaceAll("[. ]+$", "");
+                if (safeName.isEmpty()) {
+                    status.setText("নাম খালি রাখা যাবে না।");
+                    return;
+                }
+                File renamed = new File(file.getParentFile(), safeName + ".wav");
+                if (renamed.exists()) {
+                    status.setText("এই নামে Audio আগে থেকেই আছে।");
+                    return;
+                }
+                if (file.renameTo(renamed)) {
+                    if (audioFile != null && audioFile.equals(file)) audioFile = renamed;
+                    status.setText("Audio-এর নাম পরিবর্তন হয়েছে: " + renamed.getName());
+                } else {
+                    status.setText("নাম পরিবর্তন করা যায়নি।");
+                }
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void deleteLibraryFile(File file) {
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Audio Delete")
+            .setMessage("এই WAV ফাইলটি স্থায়ীভাবে মুছে ফেলবে?")
+            .setPositiveButton("Delete", (dialog, which) -> {
+                stopLibraryPlayback();
+                boolean deleted = file.delete();
+                if (deleted) {
+                    if (audioFile != null && audioFile.equals(file)) {
+                        audioFile = null;
+                        exportAudioButton.setEnabled(false);
+                    }
+                    status.setText("Audio Library থেকে ফাইল মুছে ফেলা হয়েছে।");
+                } else {
+                    status.setText("ফাইল Delete করা যায়নি।");
+                }
+            })
+            .setNegativeButton("Cancel", null)
             .show();
     }
 
