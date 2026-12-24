@@ -78,13 +78,13 @@ public class StoryCreatorActivity extends Activity {
         page.addView(aiWrite, params());
 
         Button copy = new Button(this);
-        copy.setText("BLUEPRINT COPY");
+        copy.setText("সর্বশেষ লেখা COPY");
         copy.setAllCaps(false);
         copy.setOnClickListener(v -> copyBlueprint());
         page.addView(copy, params());
 
         Button export = new Button(this);
-        export.setText("BLUEPRINT TXT EXPORT");
+        export.setText("সর্বশেষ লেখা TXT EXPORT");
         export.setAllCaps(false);
         export.setOnClickListener(v -> exportBlueprint());
         page.addView(export, params());
@@ -270,7 +270,7 @@ public class StoryCreatorActivity extends Activity {
             (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
         if (clipboard != null) {
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Mythrix Story Blueprint", latest));
-            status.setText("Blueprint কপি হয়েছে।");
+            status.setText("সর্বশেষ লেখা কপি হয়েছে।");
         }
     }
 
@@ -280,7 +280,7 @@ public class StoryCreatorActivity extends Activity {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.setType("text/plain");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.putExtra(Intent.EXTRA_TITLE, "Mythrix_Story_Blueprint.txt");
+        intent.putExtra(Intent.EXTRA_TITLE, "Mythrix_Latest_Story.txt");
         startActivityForResult(intent, SAVE_BLUEPRINT);
     }
 
@@ -293,7 +293,7 @@ public class StoryCreatorActivity extends Activity {
             if (out == null) throw new Exception("ফাইল খোলা যায়নি");
             out.write(latest.getBytes("UTF-8"));
             out.close();
-            status.setText("Story Blueprint TXT সেভ হয়েছে।");
+            status.setText("সর্বশেষ লেখা TXT সেভ হয়েছে।");
         } catch (Exception e) {
             status.setText("Export ব্যর্থ: " + e.getMessage());
         }
