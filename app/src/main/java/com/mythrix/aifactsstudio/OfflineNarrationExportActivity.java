@@ -19,7 +19,7 @@ import java.util.Locale;
 
 /** Creates a local Hindi narration audio file using the phone's installed TTS engine. */
 public class OfflineNarrationExportActivity extends Activity {
-    private static final int EXPORT_AUDIO = 701;
+    private static final int EXPORT_AUDIO = 701;\n    private static final int EXPORT_SRT = 702;
     private TextToSpeech tts;
     private EditText script;
     private TextView status;
@@ -123,6 +123,59 @@ public class OfflineNarrationExportActivity extends Activity {
         }
     }
 
+    private void exportSubtitles() {
+        String text = script.getText().toString().trim();
+        if (text.isEmpty()) {
+            status.setText("আগে narration script দাও।");
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.setType("application/x-subrip");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.putExtra(Intent.EXTRA_TITLE, "Mythrix_Subtitles.srt");
+        startActivityForResult(intent, EXPORT_SRT);
+    }
+
+    private String buildEstimatedSrt(String text) {
+        java.util.ArrayList<String> cues = new java.util.ArrayList<>();
+        String[] sentences = text.replace("\\r", "").split("(?<=[.!?।])\\\\s+|\\\\n+");
+        for (String sentence : sentences) {
+            String trimmed = sentence.trim();
+            if (trimmed.isEmpty()) continue;
+            StringBuilder line = new StringBuilder();
+            for (String word : trimmed.split("\\\\s+")) {
+                if (line.length() > 0 && line.length() + word.length() + 1 > 42) {
+                    cues.add(line.toString());
+                    line.setLength(0);
+                }
+                if (line.length() > 0) line.append(' ');
+                line.append(word);
+            }
+            if (line.length() > 0) cues.add(line.toString());
+        }
+        StringBuilder srt = new StringBuilder();
+        long elapsedMs = 0;
+        for (int i = 0; i < cues.size(); i++) {
+            String cue = cues.get(i);
+            int words = cue.split("\\\\s+").length;
+            long durationMs = Math.max(1500L, (long)(words * 430.0));
+            srt.append(i + 1).append("\\n")
+                .append(formatSrtTime(elapsedMs)).append(" --> ")
+                .append(formatSrtTime(elapsedMs + durationMs)).append("\\n")
+                .append(cue).append("\\n\\n");
+            elapsedMs += durationMs + 120L;
+        }
+        return srt.toString();
+    }
+
+    private String formatSrtTime(long ms) {
+        long hours = ms / 3600000L;
+        long minutes = (ms % 3600000L) / 60000L;
+        long seconds = (ms % 60000L) / 1000L;
+        long millis = ms % 1000L;
+        return String.format(Locale.US, "%02d:%02d:%02d,%03d", hours, minutes, seconds, millis);
+    }
+
     private void askExport() {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.setType("audio/wav");
@@ -144,7 +197,7 @@ public class OfflineNarrationExportActivity extends Activity {
                 while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
                 in.close();
                 out.close();
-                status.setText("WAV narration export সম্পন্ন হয়েছে।");
+                status.setText(request == EXPORT_AUDIO ? "WAV narration export সম্পন্ন হয়েছে।" : "Estimated SRT subtitles export হয়েছে। ভিডিওর ভয়েসের সঙ্গে timing মিলিয়ে নিও।");
             } catch (Exception e) {
                 status.setText("Export ব্যর্থ: " + e.getMessage());
             }
