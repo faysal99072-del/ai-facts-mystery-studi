@@ -129,6 +129,19 @@ public class ImageSlideshowActivity extends Activity {
                 "টি imported still image পাওয়া গেছে। Narration audio নির্বাচন করে MP4 export করো।");
         }
 
+        String suppliedAudioPath = getIntent().getStringExtra("mythrix_audio_path");
+        if (suppliedAudioPath != null && !suppliedAudioPath.trim().isEmpty()) {
+            File suppliedAudio = new File(suppliedAudioPath);
+            if (suppliedAudio.exists() && suppliedAudio.isFile() && suppliedAudio.length() > 0) {
+                audioUri = Uri.fromFile(suppliedAudio);
+                note.setText("Offline TTS WAV স্বয়ংক্রিয়ভাবে যুক্ত হয়েছে। " + imageUris.size() +
+                    "টি imported image ও narration দিয়ে MP4 export করতে পারো।");
+                status.setText("ছবি: " + imageUris.size() + "টি • Offline narration WAV যুক্ত হয়েছে।");
+                exportButton.setEnabled(!imageUris.isEmpty());
+            } else {
+                status.setText("TTS WAV পাওয়া যায়নি। অডিও ফাইলটি আবার তৈরি করো।");
+            }
+        }
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.addView(page);
