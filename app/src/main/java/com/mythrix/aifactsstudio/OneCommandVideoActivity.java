@@ -368,7 +368,7 @@ public class OneCommandVideoActivity extends Activity {
             status.setText("AI ফলাফলে 3 নম্বর Scene Plan section পাওয়া যায়নি। আগে AI Story + Production তৈরি করো।");
             return;
         }
-        latestScenePlan = "MYTHRIX • GOOGLE FLOW SCENE PROMPTS\\n\\n" + scenes;
+        latestScenePlan = "MYTHRIX • GOOGLE FLOW SCENE PROMPTS\n\n" + scenes;
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.setType("text/plain");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
