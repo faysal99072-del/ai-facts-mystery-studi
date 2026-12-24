@@ -105,6 +105,11 @@ public class MainActivity extends Activity {
             startActivity(editor);
         });
 
+        addButton("ONE-COMMAND VIDEO CREATOR", v -> {
+            Intent creator = new Intent(this, OneCommandVideoActivity.class);
+            startActivity(creator);
+        });
+
         addButton("CLEAR ALL", v -> {
             chapterText.setText("");
             narrationText.setText("");
