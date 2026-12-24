@@ -16,6 +16,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.RandomAccessFile;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Locale;
 
 /** Foreground service that synthesizes long scripts in safe-sized chunks and joins WAV audio. */
@@ -319,6 +320,28 @@ public class OfflineNarrationTtsService extends Service {
         throw new Exception("WAV data section পাওয়া যায়নি");
     }
 
+    private byte[] readFormatChunk(RandomAccessFile file) throws Exception {
+        file.seek(12);
+        while (file.getFilePointer() + 8 <= file.length()) {
+            byte[] id = new byte[4];
+            file.readFully(id);
+            long size = readUInt32(file);
+            String name = new String(id, "US-ASCII");
+            if ("fmt ".equals(name)) {
+                if (size < 16L || size > 65536L || file.getFilePointer() + size > file.length()) {
+                    throw new Exception("WAV format header সঠিক নয়");
+                }
+                byte[] format = new byte[(int)size];
+                file.readFully(format);
+                return format;
+            }
+            long next = file.getFilePointer() + size + (size & 1L);
+            if (next > file.length()) break;
+            file.seek(next);
+        }
+        throw new Exception("WAV format section পাওয়া যায়নি");
+    }
+
     private long readUInt32(RandomAccessFile file) throws Exception {
         long a = file.readUnsignedByte();
         long b = file.readUnsignedByte();
@@ -340,6 +363,7 @@ public class OfflineNarrationTtsService extends Service {
         int dataOffset;
         try {
             try (RandomAccessFile first = new RandomAccessFile(files.get(0), "r")) {
+                byte[] expectedFormat = readFormatChunk(first);
                 dataOffset = findDataOffset(first);
                 byte[] header = new byte[dataOffset];
                 first.seek(0);
@@ -349,6 +373,10 @@ public class OfflineNarrationTtsService extends Service {
                     byte[] buffer = new byte[16384];
                     for (File part : files) {
                         try (RandomAccessFile input = new RandomAccessFile(part, "r")) {
+                            byte[] actualFormat = readFormatChunk(input);
+                            if (!Arrays.equals(expectedFormat, actualFormat)) {
+                                throw new Exception("WAV অংশগুলোর audio format এক নয়; ফাইল একত্র করা বন্ধ করা হয়েছে");
+                            }
                             int offset = findDataOffset(input);
                             input.seek(offset - 4);
                             long dataSize = readUInt32(input);
