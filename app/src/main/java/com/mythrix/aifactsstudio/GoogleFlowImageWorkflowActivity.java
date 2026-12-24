@@ -78,7 +78,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         page.addView(title);
 
         TextView note = new TextView(this);
-        note.setText("ভিডিওর দৈর্ঘ্য: " + targetDurationMinutes + " মিনিট। প্রতি মিনিটে ৭–১০টি STILL IMAGE (ডিফল্ট ৮টি) তৈরি হবে। Prompt কপি করে Google Flow-তে ছবি তৈরি করো, তারপর এখানে Import করো। Flow-তে সরাসরি API সংযোগ ধরে নেওয়া হয়নি।");
+        note.setText("ভিডিওর দৈর্ঘ্য: " + targetDurationMinutes + " মিনিট। প্রতি মিনিটে ৭–১০টি STILL IMAGE (ডিফল্ট ৮টি) তৈরি হবে। Google Flow-তে Image mode নির্বাচন করে Nano Banana 3 model দিয়ে ছবি তৈরি করো। একই চরিত্র ধরে রাখতে Reference Image attach করো, তারপর তৈরি ছবি এখানে Import করো। অ্যাপ Flow-তে নিজে থেকে ছবি বা Reference attach করে না।");
         note.setTextColor(Color.LTGRAY);
         note.setPadding(0, dp(12), 0, dp(14));
         page.addView(note);
@@ -134,12 +134,12 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         copyAll.setOnClickListener(v -> copyAllPrompts());
         page.addView(copyAll, params());
 
-        Button openFlow = button("Google Flow খুলুন");
+        Button openFlow = button("Google Flow খুলুন • Nano Banana 3");
         openFlow.setOnClickListener(v -> {
             try {
                 Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://labs.google/fx/tools/flow"));
                 startActivity(open);
-                status.setText("Google Flow খোলা হয়েছে। কপি করা prompt সেখানে paste করে still image তৈরি করো।");
+                status.setText("Google Flow খোলা হয়েছে। Project খুলে generation type Image, model Nano Banana 3 নির্বাচন করো। Reference Image attach করে prompt paste করো, তারপর Generate Image চাপো।");
             } catch (Exception e) {
                 status.setText("Google Flow খোলা যায়নি: " + e.getMessage());
             }
@@ -320,7 +320,8 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
                     "CHARACTER CONSISTENCY IS CRITICAL. Use this exact CHARACTER BIBLE as the canonical design reference across every scene. Never redesign, beautify, age up/down, change hairstyle, face shape, eye color, skin tone, body proportions, signature accessories or outfit unless the story explicitly changes clothing. Repeat the same concise identity description in every scene where that character appears. Keep secondary characters equally consistent. " +
                     "CHARACTER BIBLE (user-provided canonical descriptions):\\n" + (characterBible.isEmpty() ? "Create a concise character bible from source details first, then keep it fixed across all scenes." : characterBible) + "\\n" +
                     "SAVED CHARACTER PROFILES AND GOOGLE FLOW ASSET TAGS (include the matching @asset tag in every relevant scene prompt):\\n" + (selectedProfiles.isEmpty() ? "No saved profile selected. Use the general character bible." : selectedProfiles) + "\\n" +
-                    "REFERENCE IMAGE WORKFLOW: The creator may attach the imported character reference image(s) in Google Flow for each scene. Treat attached references as the highest-priority visual identity source. Match face, hair, outfit, colors and accessories closely; change only pose, expression, lighting and scene environment as required. Do not claim the app automatically attaches images to Flow. " +
+                    "NANO BANANA 3 FOR GOOGLE FLOW: Write prompts specifically for a single high-quality still image. Prioritize stable character identity, clear readable composition, detailed facial features, consistent clothing materials and color palette. " +
+                    "REFERENCE IMAGE WORKFLOW: The creator may attach character reference image(s) in Google Flow (Nano Banana 3 supports up to 14 reference images). Treat attached references as the highest-priority visual identity source. Match face, hair, outfit, colors and accessories closely; change only pose, expression, lighting and scene environment as required. Do not claim the app automatically attaches images to Flow. " +
                     "Do not include text, captions, logos, watermarks, or speech bubbles in the image. " +
                     "Do not invent events; represent only details supported by the source. Avoid copying existing panels or imitating a living artist. " +
                     "SOURCE:\n" + story;
