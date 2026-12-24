@@ -31,10 +31,13 @@ import java.util.regex.Pattern;
  */
 public class GoogleFlowImageWorkflowActivity extends Activity {
     private static final int PICK_IMAGES = 8101;
-    private EditText storyField, promptsField, sceneNumberField;
+    private static final int PICK_CHARACTER_REFERENCES = 8102;
+    private EditText storyField, promptsField, sceneNumberField, characterBibleField;
     private TextView status;
     private final ArrayList<String> scenePrompts = new ArrayList<>();
     private final ArrayList<String> importedPaths = new ArrayList<>();
+    private final ArrayList<String> characterReferencePaths = new ArrayList<>();
+    private File characterReferenceFolder;
     private File imageFolder;
     private android.content.SharedPreferences prefs;
     private int targetDurationMinutes = 1;
@@ -50,6 +53,8 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         targetDurationMinutes = Math.max(1, Math.min(30, getIntent().getIntExtra("duration_minutes", 1)));
         imageFolder = new File(getFilesDir(), "flow_scene_images");
         if (!imageFolder.exists()) imageFolder.mkdirs();
+        characterReferenceFolder = new File(getFilesDir(), "flow_character_references");
+        if (!characterReferenceFolder.exists()) characterReferenceFolder.mkdirs();
         buildUi();
         restoreState();
     }
@@ -76,6 +81,12 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
 
         addLabel(page, "গল্প / narration / scene brief");
         storyField = addEdit(page, "গল্প বা narration এখানে দাও…", 7);
+
+        addLabel(page, "CHARACTER BIBLE • স্থায়ী চরিত্রের চেহারা ও পোশাক");
+        characterBibleField = addEdit(page, "উদাহরণ: Arin — ২০ বছর, oval face, black shoulder-length hair, left eyebrow scar, dark blue coat, silver pendant...", 5);
+        Button referenceButton = button("চরিত্রের Reference Image Import (একাধিক)");
+        referenceButton.setOnClickListener(v -> chooseCharacterReferences());
+        page.addView(referenceButton, params());
 
         Button generate = button("Gemini দিয়ে Scene Image Prompts তৈরি");
         generate.setOnClickListener(v -> generatePrompts());
@@ -169,6 +180,8 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         storyField.setText(getIntent().getStringExtra("story_text") == null
                 ? prefs.getString("story", "") : getIntent().getStringExtra("story_text"));
         promptsField.setText(prefs.getString("prompts", ""));
+        characterBibleField.setText(prefs.getString("character_bible", ""));
+        loadCharacterReferencePaths();
         loadImportedPaths();
         parsePrompts();
         updateStatus();
@@ -188,7 +201,8 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             status.setText("এই screen-এ সর্বোচ্চ ৯০,০০০ অক্ষর দেওয়া যাবে। প্রয়োজন হলে ছোট অংশে ভাগ করো।");
             return;
         }
-        prefs.edit().putString("story", story).apply();
+        String characterBible = characterBibleField.getText().toString().trim();
+        prefs.edit().putString("story", story).putString("character_bible", characterBible).apply();
         generatingPrompts = true;
         status.setText("Gemini scene অনুযায়ী image prompt তৈরি করছে…");
         new Thread(() -> {
@@ -199,7 +213,9 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
                     "Return ONLY plain text in this exact repeated format: SCENE 1: [one detailed image prompt] then a new line SCENE 2: [prompt]. " +
                     "Each prompt must describe one single static frame, not a video, animation, camera movement, or sequence. " +
                     "Use 16:9 landscape composition, cinematic manhwa illustration, clear subject and background, expressive but non-graphic visuals. " +
-                    "Keep recurring character faces, hair, clothing, age presentation and color palette consistent; repeat concise character identity details in every relevant prompt. " +
+                    "CHARACTER CONSISTENCY IS CRITICAL. Use this exact CHARACTER BIBLE as the canonical design reference across every scene. Never redesign, beautify, age up/down, change hairstyle, face shape, eye color, skin tone, body proportions, signature accessories or outfit unless the story explicitly changes clothing. Repeat the same concise identity description in every scene where that character appears. Keep secondary characters equally consistent. " +
+                    "CHARACTER BIBLE (user-provided canonical descriptions):\\n" + (characterBible.isEmpty() ? "Create a concise character bible from source details first, then keep it fixed across all scenes." : characterBible) + "\\n" +
+                    "REFERENCE IMAGE WORKFLOW: The creator may attach the imported character reference image(s) in Google Flow for each scene. Treat attached references as the highest-priority visual identity source. Match face, hair, outfit, colors and accessories closely; change only pose, expression, lighting and scene environment as required. Do not claim the app automatically attaches images to Flow. " +
                     "Do not include text, captions, logos, watermarks, or speech bubbles in the image. " +
                     "Do not invent events; represent only details supported by the source. Avoid copying existing panels or imitating a living artist. " +
                     "SOURCE:\n" + story;
@@ -240,7 +256,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             status.setText("Scene number 1 থেকে " + scenePrompts.size() + " এর মধ্যে দাও।");
             return;
         }
-        copyText("Mythrix Scene " + number, scenePrompts.get(number - 1));
+        copyText("Mythrix Scene " + number, buildConsistencyPrompt(scenePrompts.get(number - 1)));
         status.setText("Scene " + number + " image prompt কপি হয়েছে।");
     }
 
@@ -250,13 +266,76 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             status.setText("আগে Gemini দিয়ে image prompts তৈরি করো।");
             return;
         }
-        copyText("Mythrix Flow Image Prompts", value);
+        copyText("Mythrix Flow Image Prompts", buildConsistencyPrompt(value));
         status.setText("সব scene image prompts কপি হয়েছে।");
     }
 
     private void copyText(String label, String value) {
         ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText(label, value));
+    }
+
+    private void chooseCharacterReferences() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.setType("image/*");
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        startActivityForResult(pick, PICK_CHARACTER_REFERENCES);
+    }
+
+    private void importCharacterReferences(ArrayList<Uri> selected) {
+        int copied = 0;
+        try {
+            for (Uri uri : selected) {
+                if (characterReferencePaths.size() >= 20) break;
+                String name = "character_ref_" + System.currentTimeMillis() + "_" + copied + ".img";
+                File target = new File(characterReferenceFolder, name);
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     FileOutputStream out = new FileOutputStream(target)) {
+                    if (in == null) throw new Exception("Reference image পড়া যায়নি");
+                    byte[] buffer = new byte[32 * 1024];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    out.flush();
+                }
+                characterReferencePaths.add(target.getAbsolutePath());
+                copied++;
+            }
+            saveCharacterReferencePaths();
+            updateStatus();
+            Toast.makeText(this, copied + "টি character reference image import হয়েছে।", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            updateStatus();
+            status.setText("Reference image import হয়নি: " + e.getMessage());
+        }
+    }
+
+    private void saveCharacterReferencePaths() {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        for (String path : characterReferencePaths) arr.put(path);
+        prefs.edit().putString("character_reference_paths", arr.toString()).apply();
+        loadCharacterReferencePaths();
+    }
+
+    private void loadCharacterReferencePaths() {
+        characterReferencePaths.clear();
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(prefs.getString("character_reference_paths", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                String path = arr.optString(i, "");
+                if (!path.isEmpty() && new File(path).exists()) characterReferencePaths.add(path);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private String buildConsistencyPrompt(String prompt) {
+        String bible = characterBibleField.getText().toString().trim();
+        StringBuilder out = new StringBuilder();
+        out.append("CHARACTER CONSISTENCY INSTRUCTION: Preserve the exact same character identity from the attached reference image(s). Do not change face shape, eyes, hairstyle, hair color, skin tone, age presentation, body proportions, signature accessories, outfit design or palette. Only vary pose, expression, lighting and environment when the scene requires it. If no reference image is attached in Flow, follow the CHARACTER BIBLE exactly.\\n");
+        if (!bible.isEmpty()) out.append("CHARACTER BIBLE:\\n").append(bible).append("\\n");
+        out.append("NOTE: In Google Flow, manually attach the imported reference image(s) to this generation; this app stores references locally but does not auto-send them to Flow.\\n");
+        out.append("SCENE PROMPT:\\n").append(prompt);
+        return out.toString();
     }
 
     private void chooseImages() {
@@ -278,13 +357,17 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != PICK_IMAGES || result != RESULT_OK || data == null) return;
+        if ((request != PICK_IMAGES && request != PICK_CHARACTER_REFERENCES) || result != RESULT_OK || data == null) return;
         ArrayList<Uri> selected = new ArrayList<>();
         if (data.getClipData() != null) {
             android.content.ClipData clip = data.getClipData();
             for (int i = 0; i < clip.getItemCount(); i++) selected.add(clip.getItemAt(i).getUri());
         } else if (data.getData() != null) {
             selected.add(data.getData());
+        }
+        if (request == PICK_CHARACTER_REFERENCES) {
+            importCharacterReferences(selected);
+            return;
         }
         int copied = 0;
         try {
@@ -345,7 +428,8 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
     private void updateStatus() {
         parsePrompts();
         loadImportedPaths();
-        status.setText("Scene prompts: " + scenePrompts.size() + "\nImported images: " +
+        loadCharacterReferencePaths();
+        status.setText("Character reference images: " + characterReferencePaths.size() + "\nScene prompts: " + scenePrompts.size() + "\nImported images: " +
                 importedPaths.size() + "\nMissing images: " +
                 Math.max(0, scenePrompts.size() - importedPaths.size()) +
                 "\nঅবস্থা: Prompt Ready / Image Imported আলাদা করে গণনা করা হচ্ছে।");
