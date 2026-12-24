@@ -33,6 +33,8 @@ public class OfflineNarrationExportActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(18), dp(24), dp(18), dp(24));
@@ -57,10 +59,10 @@ public class OfflineNarrationExportActivity extends Activity {
         script.setTextColor(Color.WHITE);
         script.setHintTextColor(Color.GRAY);
         script.setGravity(Gravity.TOP);
-        script.setMinLines(10);
+        script.setMinLines(8);
         script.setText(getIntent().getStringExtra("mythrix_narration") == null
             ? "" : getIntent().getStringExtra("mythrix_narration"));
-        page.addView(script, new LinearLayout.LayoutParams(-1, -2));
+        page.addView(script, new LinearLayout.LayoutParams(-1, dp(240)));
 
         Button create = new Button(this);
         create.setText("VOICE তৈরি করে WAV EXPORT");
@@ -79,7 +81,8 @@ public class OfflineNarrationExportActivity extends Activity {
         status.setText("Hindi voice প্রস্তুত হচ্ছে...");
         status.setPadding(0, dp(16), 0, 0);
         page.addView(status);
-        setContentView(page);
+        scroll.addView(page);
+        setContentView(scroll);
 
         tts = new TextToSpeech(this, result -> {
             if (result == TextToSpeech.SUCCESS) {
