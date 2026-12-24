@@ -708,6 +708,7 @@ public class OfflineNarrationExportActivity extends Activity {
         });
         list.setOnItemLongClickListener((parent, view, position, id) -> {
             if (position >= 0 && position < filteredFiles.size()) {
+                dialog.dismiss();
                 showAudioFileActions(filteredFiles.get(position));
                 return true;
             }
@@ -1045,6 +1046,10 @@ public class OfflineNarrationExportActivity extends Activity {
                     : "Estimated SRT export হয়েছে। ভিডিওর ভয়েসের সঙ্গে timing মিলিয়ে নিও।");
             }
         } catch (Exception e) {
+            if (request == EXPORT_AUDIO && !batchExportQueue.isEmpty()) {
+                batchExportQueue.clear();
+                batchExportIndex = 0;
+            }
             status.setText("Export ব্যর্থ: " + e.getMessage());
         }
     }
