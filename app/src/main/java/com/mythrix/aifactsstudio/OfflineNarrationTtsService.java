@@ -156,7 +156,11 @@ public class OfflineNarrationTtsService extends Service {
         if (cancelled) return;
         if (current >= chunks.size()) {
             try {
-                outputFile = new File(getCacheDir(), "mythrix_narration_" + System.currentTimeMillis() + ".wav");
+                File narrationDir = new File(getFilesDir(), "narration");
+                if (!narrationDir.exists() && !narrationDir.mkdirs()) {
+                    throw new Exception("স্থায়ী audio folder তৈরি করা যায়নি");
+                }
+                outputFile = new File(narrationDir, "mythrix_narration_" + System.currentTimeMillis() + ".wav");
                 mergeWavFiles(partFiles, outputFile);
                 Intent done = new Intent(ACTION_DONE);
                 done.setPackage(getPackageName());
