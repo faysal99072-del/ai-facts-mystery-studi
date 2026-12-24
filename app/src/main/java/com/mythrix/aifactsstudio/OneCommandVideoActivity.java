@@ -24,6 +24,8 @@ import android.widget.Toast;
 import java.io.OutputStream;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * First stage of Mythrix's one-command creator.
@@ -41,6 +43,8 @@ public class OneCommandVideoActivity extends Activity {
     private String latestScenePlan = "";
     private String latestPromptPack = "";
     private SharedPreferences draftPrefs;
+    private SharedPreferences projectsPrefs;
+    private String currentProjectName = "";
     private boolean restoringDraft = false;
 
     private int dp(int value) {
@@ -80,6 +84,18 @@ public class OneCommandVideoActivity extends Activity {
 
         addLabel(page, "গল্প / Chapter Text");
         sourceField = addEdit(page, "এখানে গল্পের লেখা পেস্ট করো।", 8);
+
+        Button saveProject = new Button(this);
+        saveProject.setText("বর্তমান প্রজেক্ট Save");
+        saveProject.setAllCaps(false);
+        saveProject.setOnClickListener(v -> promptSaveProject());
+        page.addView(saveProject, params());
+
+        Button loadProject = new Button(this);
+        loadProject.setText("Saved Project Load");
+        loadProject.setAllCaps(false);
+        loadProject.setOnClickListener(v -> showSavedProjects());
+        page.addView(loadProject, params());
 
         Button importSource = new Button(this);
         importSource.setText("ফোন থেকে Chapter TXT Import");
@@ -175,6 +191,7 @@ public class OneCommandVideoActivity extends Activity {
         aiOutput = addEdit(page, "AI তৈরি করা narration, scene plan ও subtitle এখানে দেখা যাবে।", 14);
 
         draftPrefs = getSharedPreferences("mythrix_one_command_draft", MODE_PRIVATE);
+        projectsPrefs = getSharedPreferences("mythrix_saved_projects", MODE_PRIVATE);
         restoreProjectDraft();
         attachProjectAutosave(commandField, "command");
         attachProjectAutosave(sourceField, "source");
@@ -212,6 +229,100 @@ public class OneCommandVideoActivity extends Activity {
     }
 
 
+
+
+    private JSONArray getProjectNames() {
+        try { return new JSONArray(projectsPrefs.getString("names", "[]")); }
+        catch (Exception e) { return new JSONArray(); }
+    }
+
+    private void promptSaveProject() {
+        EditText nameInput = new EditText(this);
+        nameInput.setSingleLine(true);
+        nameInput.setHint("প্রজেক্টের নাম");
+        if (!currentProjectName.isEmpty()) nameInput.setText(currentProjectName);
+        new AlertDialog.Builder(this)
+            .setTitle("প্রজেক্ট Save")
+            .setMessage("এই গল্প, কমান্ড, AI ফলাফল ও সেটিংস আলাদা প্রজেক্ট হিসেবে সেভ হবে।")
+            .setView(nameInput)
+            .setNegativeButton("বাতিল", null)
+            .setPositiveButton("Save", (dialog, which) -> {
+                String name = nameInput.getText().toString().trim();
+                if (name.isEmpty()) {
+                    Toast.makeText(this, "প্রজেক্টের নাম দাও।", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                saveProjectData(name);
+            }).show();
+    }
+
+    private void saveProjectData(String name) {
+        try {
+            JSONObject project = new JSONObject();
+            project.put("command", commandField.getText().toString());
+            project.put("source", sourceField.getText().toString());
+            project.put("duration", durationField.getText().toString());
+            project.put("language", languageField.getText().toString());
+            project.put("aiOutput", aiOutput.getText().toString());
+            project.put("brief", latestBrief);
+            project.put("scenePlan", latestScenePlan);
+            project.put("promptPack", latestPromptPack);
+            projectsPrefs.edit().putString("project_" + name, project.toString()).apply();
+
+            JSONArray names = getProjectNames();
+            boolean exists = false;
+            for (int i = 0; i < names.length(); i++) {
+                if (name.equalsIgnoreCase(names.optString(i))) { exists = true; break; }
+            }
+            if (!exists) names.put(name);
+            projectsPrefs.edit().putString("names", names.toString()).apply();
+            currentProjectName = name;
+            status.setText("প্রজেক্ট সেভ হয়েছে: " + name);
+            Toast.makeText(this, "Project saved", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            status.setText("Project save failed: " + e.getMessage());
+        }
+    }
+
+    private void showSavedProjects() {
+        JSONArray names = getProjectNames();
+        if (names.length() == 0) {
+            status.setText("এখনো কোনো আলাদা প্রজেক্ট সেভ করা হয়নি।");
+            return;
+        }
+        String[] options = new String[names.length()];
+        for (int i = 0; i < names.length(); i++) options[i] = names.optString(i);
+        new AlertDialog.Builder(this)
+            .setTitle("যে প্রজেক্ট Load করতে চাও")
+            .setItems(options, (dialog, which) -> loadProjectData(options[which]))
+            .setNegativeButton("বন্ধ", null)
+            .show();
+    }
+
+    private void loadProjectData(String name) {
+        try {
+            String raw = projectsPrefs.getString("project_" + name, null);
+            if (raw == null) throw new Exception("Saved project পাওয়া যায়নি।");
+            JSONObject project = new JSONObject(raw);
+            restoringDraft = true;
+            commandField.setText(project.optString("command", ""));
+            sourceField.setText(project.optString("source", ""));
+            durationField.setText(project.optString("duration", "6"));
+            languageField.setText(project.optString("language", "Roman Hindi"));
+            aiOutput.setText(project.optString("aiOutput", ""));
+            restoringDraft = false;
+            latestAiOutput = project.optString("aiOutput", "");
+            latestBrief = project.optString("brief", "");
+            latestScenePlan = project.optString("scenePlan", "");
+            latestPromptPack = project.optString("promptPack", "");
+            currentProjectName = name;
+            status.setText("প্রজেক্ট Load হয়েছে: " + name);
+            Toast.makeText(this, "Project loaded", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            restoringDraft = false;
+            status.setText("Project load failed: " + e.getMessage());
+        }
+    }
 
     private void importSourceFile() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
