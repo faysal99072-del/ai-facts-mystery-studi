@@ -17,6 +17,8 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
@@ -33,6 +35,7 @@ public class OfflineNarrationExportActivity extends Activity {
     private TextView timing;
     private ProgressBar progress;
     private CheckBox fastMode;
+    private Spinner languageChoice;
     private Button exportAudioButton;
     private File audioFile;
     private boolean receiverRegistered = false;
@@ -102,7 +105,7 @@ public class OfflineNarrationExportActivity extends Activity {
         page.setBackgroundColor(Color.rgb(10, 18, 38));
 
         TextView title = new TextView(this);
-        title.setText("OFFLINE HINDI NARRATION");
+        title.setText("OFFLINE MULTI-LANGUAGE NARRATION");
         title.setTextColor(Color.WHITE);
         title.setTextSize(21);
         title.setGravity(Gravity.CENTER);
@@ -110,7 +113,7 @@ public class OfflineNarrationExportActivity extends Activity {
         page.addView(title);
 
         TextView hint = new TextView(this);
-        hint.setText("Roman Hindi narration পেস্ট করো। বড় স্ক্রিপ্ট ছোট অংশে তৈরি হবে, তাই একবারে TTS input limit-এ আটকে যাবে না।");
+        hint.setText("স্ক্রিপ্ট পেস্ট করে Offline voice language বেছে নাও। বড় স্ক্রিপ্ট ছোট অংশে তৈরি হবে; cloud voice ব্যবহার হবে না।");
         hint.setTextColor(Color.LTGRAY);
         hint.setPadding(0, dp(14), 0, dp(10));
         page.addView(hint);
@@ -124,6 +127,34 @@ public class OfflineNarrationExportActivity extends Activity {
         String initial = getIntent().getStringExtra("mythrix_narration");
         script.setText(initial == null ? "" : initial);
         page.addView(script, new LinearLayout.LayoutParams(-1, dp(240)));
+
+        TextView languageLabel = new TextView(this);
+        languageLabel.setText("Offline Voice Language");
+        languageLabel.setTextColor(Color.rgb(255, 190, 70));
+        languageLabel.setPadding(0, dp(10), 0, dp(5));
+        page.addView(languageLabel);
+
+        languageChoice = new Spinner(this);
+        String[] languages = {"Hindi (India)", "English (US)", "Bengali (Bangladesh)"};
+        ArrayAdapter<String> languageAdapter = new ArrayAdapter<>(this,
+            android.R.layout.simple_spinner_item, languages);
+        languageAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        languageChoice.setAdapter(languageAdapter);
+        android.content.SharedPreferences voicePrefs = getSharedPreferences("mythrix_tts_voice", MODE_PRIVATE);
+        languageChoice.setSelection(Math.max(0, Math.min(2, voicePrefs.getInt("languageIndex", 0))));
+        languageChoice.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                voicePrefs.edit().putInt("languageIndex", position).apply();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        page.addView(languageChoice);
+
+        TextView offlineNote = new TextView(this);
+        offlineNote.setText("শুধু ফোনে ইনস্টল করা Offline voice ব্যবহার হবে। নির্বাচিত ভাষার Offline voice না থাকলে কাজ বন্ধ হবে; কোনো cloud voice চালু হবে না।");
+        offlineNote.setTextColor(Color.LTGRAY);
+        offlineNote.setPadding(0, dp(6), 0, dp(8));
+        page.addView(offlineNote);
 
         fastMode = new CheckBox(this);
         fastMode.setText("দ্রুত ভয়েস (1.15x) — স্বাভাবিকের চেয়ে দ্রুত narration");
@@ -286,6 +317,9 @@ public class OfflineNarrationExportActivity extends Activity {
         work.setAction(OfflineNarrationTtsService.ACTION_START);
         work.putExtra("script", text);
         work.putExtra("fast", fastMode.isChecked());
+        int selectedLanguage = languageChoice == null ? 0 : languageChoice.getSelectedItemPosition();
+        String localeTag = selectedLanguage == 1 ? "en-US" : (selectedLanguage == 2 ? "bn-BD" : "hi-IN");
+        work.putExtra("locale_tag", localeTag);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(work);
             else startService(work);
