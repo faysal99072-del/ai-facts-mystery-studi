@@ -16,6 +16,7 @@
             android:exported="false" />
 
         <activity android:name=".AiSettingsActivity" android:exported="false" />
+        <activity android:name=".DailyCreatorIntelligenceActivity" android:exported="false" />
 
         <activity android:name=".ProjectLibraryActivity" android:exported="false" />
 
