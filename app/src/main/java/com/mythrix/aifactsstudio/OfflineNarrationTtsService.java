@@ -1,0 +1,317 @@
+package com.mythrix.aifactsstudio;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Intent;
+import android.os.Build;
+import android.os.IBinder;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.RandomAccessFile;
+import java.util.ArrayList;
+import java.util.Locale;
+
+/** Foreground service that synthesizes long scripts in safe-sized chunks and joins WAV audio. */
+public class OfflineNarrationTtsService extends Service {
+    public static final String ACTION_START = "com.mythrix.aifactsstudio.TTS_START";
+    public static final String ACTION_CANCEL = "com.mythrix.aifactsstudio.TTS_CANCEL";
+    public static final String ACTION_PROGRESS = "com.mythrix.aifactsstudio.TTS_PROGRESS";
+    public static final String ACTION_DONE = "com.mythrix.aifactsstudio.TTS_DONE";
+    public static final String ACTION_ERROR = "com.mythrix.aifactsstudio.TTS_ERROR";
+    private static final String CHANNEL_ID = "mythrix_tts_channel";
+    private static final int NOTIFICATION_ID = 7401;
+
+    private TextToSpeech tts;
+    private final ArrayList<String> chunks = new ArrayList<>();
+    private final ArrayList<File> partFiles = new ArrayList<>();
+    private int current = 0;
+    private boolean cancelled = false;
+    private boolean initialized = false;
+    private float speechRate = 1.08f;
+    private File outputFile;
+
+    @Override public void onCreate() {
+        super.onCreate();
+        createNotificationChannel();
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_CANCEL.equals(intent.getAction())) {
+            cancelWork();
+            return START_NOT_STICKY;
+        }
+        if (intent == null || !ACTION_START.equals(intent.getAction())) return START_NOT_STICKY;
+        if (tts != null) {
+            sendError("আগের TTS কাজটি এখনো চলছে। আগে সেটি শেষ বা বন্ধ করো।");
+            return START_NOT_STICKY;
+        }
+        String script = intent.getStringExtra("script");
+        if (script == null || script.trim().isEmpty()) {
+            sendError("স্ক্রিপ্ট খালি।");
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        speechRate = intent.getBooleanExtra("fast", true) ? 1.08f : 0.92f;
+        cancelled = false;
+        current = 0;
+        chunks.clear();
+        partFiles.clear();
+        splitIntoChunks(script.trim());
+        startForeground(NOTIFICATION_ID, buildNotification("TTS শুরু হচ্ছে...", 0));
+        tts = new TextToSpeech(this, result -> {
+            if (cancelled) return;
+            if (result != TextToSpeech.SUCCESS) {
+                sendError("ফোনের Text-to-Speech engine চালু হয়নি।");
+                finishService();
+                return;
+            }
+            int language = tts.setLanguage(Locale.forLanguageTag("hi-IN"));
+            if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
+                sendError("ফোনে Hindi TTS voice install করা নেই।");
+                finishService();
+                return;
+            }
+            initialized = true;
+            tts.setSpeechRate(speechRate);
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String utteranceId) { }
+                @Override public void onDone(String utteranceId) {
+                    if (cancelled) return;
+                    current++;
+                    broadcastProgress();
+                    synthesizeNext();
+                }
+                @Override public void onError(String utteranceId) {
+                    if (!cancelled) {
+                        sendError("একটি অংশের ভয়েস তৈরি হয়নি। ফোনের TTS voice বা storage পরীক্ষা করো।");
+                        finishService();
+                    }
+                }
+            });
+            synthesizeNext();
+        });
+        return START_NOT_STICKY;
+    }
+
+    private void splitIntoChunks(String text) {
+        int limit = Math.max(500, Math.min(3500, TextToSpeech.getMaxSpeechInputLength() - 200));
+        String[] sentences = text.split("(?<=[.!?।])\\s+|\\n+");
+        StringBuilder part = new StringBuilder();
+        for (String sentence : sentences) {
+            String s = sentence.trim();
+            if (s.isEmpty()) continue;
+            if (s.length() > limit) {
+                if (part.length() > 0) {
+                    chunks.add(part.toString());
+                    part.setLength(0);
+                }
+                StringBuilder words = new StringBuilder();
+                for (String word : s.split("\\s+")) {
+                    if (words.length() > 0 && words.length() + word.length() + 1 > limit) {
+                        chunks.add(words.toString());
+                        words.setLength(0);
+                    }
+                    if (words.length() > 0) words.append(' ');
+                    words.append(word);
+                }
+                if (words.length() > 0) chunks.add(words.toString());
+            } else {
+                if (part.length() > 0 && part.length() + s.length() + 1 > limit) {
+                    chunks.add(part.toString());
+                    part.setLength(0);
+                }
+                if (part.length() > 0) part.append(' ');
+                part.append(s);
+            }
+        }
+        if (part.length() > 0) chunks.add(part.toString());
+    }
+
+    private void synthesizeNext() {
+        if (cancelled) return;
+        if (current >= chunks.size()) {
+            try {
+                outputFile = new File(getCacheDir(), "mythrix_narration_" + System.currentTimeMillis() + ".wav");
+                mergeWavFiles(partFiles, outputFile);
+                Intent done = new Intent(ACTION_DONE);
+                done.setPackage(getPackageName());
+                done.putExtra("file", outputFile.getAbsolutePath());
+                sendBroadcast(done);
+                updateNotification("TTS সম্পন্ন হয়েছে", 100);
+            } catch (Exception e) {
+                sendError("WAV ফাইল একত্র করা যায়নি: " + e.getMessage());
+            }
+            finishService();
+            return;
+        }
+        File part = new File(getCacheDir(), "mythrix_tts_part_" + current + "_" + System.currentTimeMillis() + ".wav");
+        partFiles.add(part);
+        int result = tts.synthesizeToFile(chunks.get(current), null, part, "MYTHRIX_PART_" + current);
+        if (result == TextToSpeech.ERROR) {
+            sendError("TTS অংশ " + (current + 1) + " শুরু করা যায়নি।");
+            finishService();
+        } else {
+            updateNotification("TTS তৈরি হচ্ছে: " + (current + 1) + "/" + chunks.size(), getPercent());
+            broadcastProgress();
+        }
+    }
+
+    private int getPercent() {
+        if (chunks.isEmpty()) return 0;
+        return Math.min(99, (int)(current * 100.0 / chunks.size()));
+    }
+
+    private void broadcastProgress() {
+        int percent = chunks.isEmpty() ? 0 : Math.min(99, (int)(current * 100.0 / chunks.size()));
+        Intent update = new Intent(ACTION_PROGRESS);
+        update.setPackage(getPackageName());
+        update.putExtra("percent", percent);
+        update.putExtra("done", current);
+        update.putExtra("total", chunks.size());
+        sendBroadcast(update);
+        updateNotification("TTS তৈরি হচ্ছে: " + current + "/" + chunks.size(), percent);
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID, "Mythrix TTS", NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription("Background narration generation progress");
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) manager.createNotificationChannel(channel);
+        }
+    }
+
+    private Notification buildNotification(String text, int percent) {
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(this, CHANNEL_ID)
+            : new Notification.Builder(this);
+        builder.setContentTitle("Mythrix — Offline TTS")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setOngoing(percent < 100)
+            .setProgress(100, percent, false);
+        return builder.build();
+    }
+
+    private void updateNotification(String text, int percent) {
+        NotificationManager manager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(text, percent));
+    }
+
+    private void sendError(String message) {
+        Intent error = new Intent(ACTION_ERROR);
+        error.setPackage(getPackageName());
+        error.putExtra("message", message);
+        sendBroadcast(error);
+    }
+
+    private void cancelWork() {
+        cancelled = true;
+        if (tts != null) {
+            try { tts.stop(); } catch (Exception ignored) { }
+        }
+        for (File file : partFiles) {
+            if (file != null && file.exists()) file.delete();
+        }
+        sendError("ব্যবহারকারী TTS বন্ধ করেছেন।");
+        finishService();
+    }
+
+    private void finishService() {
+        if (tts != null) {
+            try { tts.stop(); } catch (Exception ignored) { }
+            tts.shutdown();
+            tts = null;
+        }
+        initialized = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE);
+        else stopForeground(true);
+        stopSelf();
+    }
+
+    private int findDataOffset(RandomAccessFile file) throws Exception {
+        file.seek(12);
+        while (file.getFilePointer() + 8 <= file.length()) {
+            byte[] id = new byte[4];
+            file.readFully(id);
+            long size = readUInt32(file);
+            String name = new String(id, "US-ASCII");
+            if ("data".equals(name)) return (int)file.getFilePointer();
+            long next = file.getFilePointer() + size + (size & 1L);
+            if (next > file.length()) break;
+            file.seek(next);
+        }
+        throw new Exception("WAV data section পাওয়া যায়নি");
+    }
+
+    private long readUInt32(RandomAccessFile file) throws Exception {
+        long a = file.readUnsignedByte();
+        long b = file.readUnsignedByte();
+        long c = file.readUnsignedByte();
+        long d = file.readUnsignedByte();
+        return a | (b << 8) | (c << 16) | (d << 24);
+    }
+
+    private void writeUInt32(RandomAccessFile file, long value) throws Exception {
+        file.write(value & 255);
+        file.write((value >> 8) & 255);
+        file.write((value >> 16) & 255);
+        file.write((value >> 24) & 255);
+    }
+
+    private void mergeWavFiles(ArrayList<File> files, File output) throws Exception {
+        if (files.isEmpty()) throw new Exception("কোনো অডিও অংশ তৈরি হয়নি");
+        RandomAccessFile first = new RandomAccessFile(files.get(0), "r");
+        int dataOffset = findDataOffset(first);
+        byte[] header = new byte[dataOffset];
+        first.seek(0);
+        first.readFully(header);
+        long totalData = 0;
+        FileOutputStream out = new FileOutputStream(output);
+        out.write(header);
+        byte[] buffer = new byte[16384];
+        for (File part : files) {
+            RandomAccessFile input = new RandomAccessFile(part, "r");
+            int offset = findDataOffset(input);
+            input.seek(offset - 4);
+            long dataSize = readUInt32(input);
+            totalData += dataSize;
+            input.seek(offset);
+            long remaining = dataSize;
+            while (remaining > 0) {
+                int count = input.read(buffer, 0, (int)Math.min(buffer.length, remaining));
+                if (count < 0) throw new Exception("WAV অংশ অসম্পূর্ণ");
+                out.write(buffer, 0, count);
+                remaining -= count;
+            }
+            input.close();
+        }
+        out.flush();
+        out.close();
+        first.close();
+        RandomAccessFile merged = new RandomAccessFile(output, "rw");
+        merged.seek(4);
+        writeUInt32(merged, output.length() - 8);
+        merged.seek(dataOffset - 4);
+        writeUInt32(merged, totalData);
+        merged.close();
+        for (File part : files) if (part.exists()) part.delete();
+    }
+
+    @Override public void onDestroy() {
+        if (tts != null) {
+            try { tts.stop(); } catch (Exception ignored) { }
+            tts.shutdown();
+            tts = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+}
