@@ -40,7 +40,6 @@ public class ImageSlideshowActivity extends Activity {
     private final ArrayList<Uri> imageUris = new ArrayList<>();
     private Uri audioUri;
     private Uri outputUri;
-    private EditText secondsField;
     private TextView status;
     private Button exportButton;
     private Transformer transformer;
@@ -94,18 +93,11 @@ public class ImageSlideshowActivity extends Activity {
         });
         page.addView(pickAudio);
 
-        TextView durationLabel = new TextView(this);
-        durationLabel.setText("প্রতি ছবির সময় (সেকেন্ড)");
-        durationLabel.setTextColor(Color.rgb(255, 190, 70));
-        durationLabel.setPadding(0, dp(14), 0, dp(4));
-        page.addView(durationLabel);
-
-        secondsField = new EditText(this);
-        secondsField.setSingleLine(true);
-        secondsField.setText("4");
-        secondsField.setTextColor(Color.WHITE);
-        secondsField.setHintTextColor(Color.GRAY);
-        page.addView(secondsField);
+        TextView timingNote = new TextView(this);
+        timingNote.setText("Scene Timing narration-এর দৈর্ঘ্য অনুযায়ী স্বয়ংক্রিয়ভাবে ভাগ হবে।");
+        timingNote.setTextColor(Color.rgb(255, 190, 70));
+        timingNote.setPadding(0, dp(14), 0, dp(8));
+        page.addView(timingNote);
 
         exportButton = new Button(this);
         exportButton.setText("৩) Slideshow MP4 তৈরি ও Export");
@@ -195,14 +187,6 @@ public class ImageSlideshowActivity extends Activity {
             status.setText("একবারে সর্বোচ্চ ৮০টি ছবি ব্যবহার করো, যাতে ফোনে চাপ কম পড়ে।");
             return;
         }
-        int seconds;
-        try {
-            seconds = Integer.parseInt(secondsField.getText().toString().trim());
-            if (seconds < 2 || seconds > 20) throw new NumberFormatException();
-        } catch (Exception e) {
-            status.setText("প্রতি ছবির সময় ২ থেকে ২০ সেকেন্ডের মধ্যে দাও।");
-            return;
-        }
         Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         create.setType("video/mp4");
         create.addCategory(Intent.CATEGORY_OPENABLE);
@@ -212,20 +196,18 @@ public class ImageSlideshowActivity extends Activity {
 
     private void startExport() {
         exportButton.setEnabled(false);
-        int seconds = Integer.parseInt(secondsField.getText().toString().trim());
-        long requestedImageDurationMs = seconds * 1000L;
         long audioDurationMs = readAudioDurationMs();
         if (audioDurationMs <= 0) {
             status.setText("অডিওর দৈর্ঘ্য পড়া যায়নি। অন্য MP3/WAV ফাইল নির্বাচন করে আবার চেষ্টা করো।");
             exportButton.setEnabled(true);
             return;
         }
-        // Stretch image holds when necessary so the visual track covers the full narration.
-        long imageDurationMs = Math.max(requestedImageDurationMs,
+        // Divide the narration duration evenly across all scenes to avoid a long
+        // silent tail caused by a fixed per-image hold time.
+        long imageDurationMs = Math.max(1L,
             (audioDurationMs + imageUris.size() - 1) / imageUris.size());
-        long visualDurationMs = imageDurationMs * imageUris.size();
         status.setText(String.format(Locale.US,
-            "%dটি ছবি • narration %.1f মিনিট • প্রতি ছবির সময় %.1f সেকেন্ড। অডিও শেষ হওয়া পর্যন্ত ছবি থাকবে।",
+            "%dটি ছবি • narration %.1f মিনিট • প্রতি Scene %.2f সেকেন্ড। Timing স্বয়ংক্রিয়ভাবে মিলানো হয়েছে।",
             imageUris.size(), audioDurationMs / 60000.0, imageDurationMs / 1000.0));
 
         outputFile = new File(getCacheDir(), "mythrix_slideshow_" + System.currentTimeMillis() + ".mp4");
