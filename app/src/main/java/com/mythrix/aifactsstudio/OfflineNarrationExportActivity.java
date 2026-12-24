@@ -31,6 +31,8 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.RandomAccessFile;
+import java.util.Arrays;
 import java.io.OutputStream;
 import java.util.Locale;
 
@@ -673,12 +675,16 @@ public class OfflineNarrationExportActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button mergeSelected = new Button(this);
+        mergeSelected.setText("Merge WAV");
+        mergeSelected.setAllCaps(false);
         Button exportSelected = new Button(this);
         exportSelected.setText("নির্বাচিত Export");
         exportSelected.setAllCaps(false);
         Button clearSelection = new Button(this);
         clearSelection.setText("নির্বাচন বাতিল");
         clearSelection.setAllCaps(false);
+        actions.addView(mergeSelected, new LinearLayout.LayoutParams(0, -2, 1f));
         actions.addView(exportSelected, new LinearLayout.LayoutParams(0, -2, 1f));
         actions.addView(clearSelection, new LinearLayout.LayoutParams(0, -2, 1f));
         content.addView(actions);
@@ -720,6 +726,18 @@ public class OfflineNarrationExportActivity extends Activity {
             }
             return false;
         });
+        mergeSelected.setOnClickListener(v -> {
+            java.util.ArrayList<File> selected = new java.util.ArrayList<>();
+            for (int i = 0; i < filteredFiles.size(); i++) {
+                if (list.isItemChecked(i) && filteredFiles.get(i).exists()) selected.add(filteredFiles.get(i));
+            }
+            if (selected.size() < 2) {
+                status.setText("Merge করতে অন্তত ২টি WAV নির্বাচন করো।");
+                return;
+            }
+            dialog.dismiss();
+            mergeSelectedAudioFiles(selected);
+        });
         exportSelected.setOnClickListener(v -> {
             batchExportQueue.clear();
             for (int i = 0; i < filteredFiles.size(); i++) {
@@ -741,6 +759,160 @@ public class OfflineNarrationExportActivity extends Activity {
         adapter.addAll(buildAudioLabels(filteredFiles));
         adapter.notifyDataSetChanged();
         dialog.show();
+    }
+
+    private void mergeSelectedAudioFiles(java.util.ArrayList<File> selectedFiles) {
+        File folder = new File(getFilesDir(), "narration");
+        if (!folder.exists() && !folder.mkdirs()) {
+            status.setText("Merged audio সংরক্ষণের folder তৈরি করা যায়নি।");
+            return;
+        }
+        File merged = new File(folder, "mythrix_merged_" + System.currentTimeMillis() + ".wav");
+        status.setText("WAV Merge শুরু হচ্ছে... " + selectedFiles.size() + "টি ফাইল");
+        new Thread(() -> {
+            try {
+                mergeWavFilesWithoutDeletingSources(selectedFiles, merged);
+                runOnUiThread(() -> {
+                    status.setText("WAV Merge সম্পন্ন: " + merged.getName());
+                    showMergedAudioConfirmation(merged, selectedFiles.size());
+                });
+            } catch (Exception error) {
+                if (merged.exists()) merged.delete();
+                runOnUiThread(() -> status.setText("WAV Merge ব্যর্থ: " + error.getMessage()));
+            }
+        }, "Mythrix-Wav-Merge").start();
+    }
+
+    private void showMergedAudioConfirmation(File merged, int sourceCount) {
+        if (isFinishing() || merged == null || !merged.exists()) return;
+        String details = "ফাইল: " + merged.getName()
+            + "\\nসাইজ: " + android.text.format.Formatter.formatShortFileSize(this, merged.length())
+            + "\\nদৈর্ঘ্য: " + formatClock(readAudioDuration(merged))
+            + "\\nএকত্র করা হয়েছে: " + sourceCount + "টি WAV থেকে";
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Merged WAV প্রস্তুত")
+            .setMessage(details)
+            .setPositiveButton("Export", (dialog, which) -> {
+                audioFile = merged;
+                exportAudioButton.setEnabled(true);
+                askExport();
+            })
+            .setNeutralButton("Play", (dialog, which) -> playLibraryFile(merged))
+            .setNegativeButton("পরে করব", null)
+            .show();
+    }
+
+    private int findWavDataOffset(RandomAccessFile file) throws Exception {
+        if (file.length() < 12) throw new Exception("WAV header অসম্পূর্ণ");
+        byte[] riff = new byte[4];
+        file.seek(0);
+        file.readFully(riff);
+        if (!"RIFF".equals(new String(riff, "US-ASCII"))) throw new Exception("সঠিক RIFF WAV নয়");
+        file.seek(8);
+        byte[] wave = new byte[4];
+        file.readFully(wave);
+        if (!"WAVE".equals(new String(wave, "US-ASCII"))) throw new Exception("WAVE format পাওয়া যায়নি");
+        file.seek(12);
+        while (file.getFilePointer() + 8 <= file.length()) {
+            byte[] id = new byte[4];
+            file.readFully(id);
+            long size = readWavUInt32(file);
+            String chunk = new String(id, "US-ASCII");
+            if ("data".equals(chunk)) return (int)file.getFilePointer();
+            long next = file.getFilePointer() + size + (size & 1L);
+            if (next > file.length()) break;
+            file.seek(next);
+        }
+        throw new Exception("WAV data section পাওয়া যায়নি");
+    }
+
+    private byte[] readWavFormat(RandomAccessFile file) throws Exception {
+        file.seek(12);
+        while (file.getFilePointer() + 8 <= file.length()) {
+            byte[] id = new byte[4];
+            file.readFully(id);
+            long size = readWavUInt32(file);
+            String chunk = new String(id, "US-ASCII");
+            if ("fmt ".equals(chunk)) {
+                if (size < 16L || size > 65536L || file.getFilePointer() + size > file.length()) {
+                    throw new Exception("WAV format header সঠিক নয়");
+                }
+                byte[] format = new byte[(int)size];
+                file.readFully(format);
+                return format;
+            }
+            long next = file.getFilePointer() + size + (size & 1L);
+            if (next > file.length()) break;
+            file.seek(next);
+        }
+        throw new Exception("WAV format section পাওয়া যায়নি");
+    }
+
+    private long readWavUInt32(RandomAccessFile file) throws Exception {
+        long a = file.readUnsignedByte();
+        long b = file.readUnsignedByte();
+        long c = file.readUnsignedByte();
+        long d = file.readUnsignedByte();
+        return a | (b << 8) | (c << 16) | (d << 24);
+    }
+
+    private void writeWavUInt32(RandomAccessFile file, long value) throws Exception {
+        file.write((int)(value & 255));
+        file.write((int)((value >> 8) & 255));
+        file.write((int)((value >> 16) & 255));
+        file.write((int)((value >> 24) & 255));
+    }
+
+    private void mergeWavFilesWithoutDeletingSources(java.util.ArrayList<File> files, File output) throws Exception {
+        if (files == null || files.size() < 2) throw new Exception("Merge করতে অন্তত ২টি WAV লাগবে");
+        long totalData = 0L;
+        int dataOffset;
+        try (RandomAccessFile first = new RandomAccessFile(files.get(0), "r")) {
+            byte[] expectedFormat = readWavFormat(first);
+            dataOffset = findWavDataOffset(first);
+            byte[] header = new byte[dataOffset];
+            first.seek(0);
+            first.readFully(header);
+            try (OutputStream out = new java.io.FileOutputStream(output)) {
+                out.write(header);
+                byte[] buffer = new byte[16384];
+                for (File part : files) {
+                    if (part == null || !part.isFile() || part.length() < 44) {
+                        throw new Exception("একটি WAV ফাইল খালি বা অসম্পূর্ণ");
+                    }
+                    try (RandomAccessFile input = new RandomAccessFile(part, "r")) {
+                        byte[] actualFormat = readWavFormat(input);
+                        if (!Arrays.equals(expectedFormat, actualFormat)) {
+                            throw new Exception("WAV format এক নয়; একই audio format-এর ফাইল নির্বাচন করো");
+                        }
+                        int offset = findWavDataOffset(input);
+                        input.seek(offset - 4L);
+                        long dataSize = readWavUInt32(input);
+                        if (dataSize > input.length() - offset) throw new Exception("WAV data অসম্পূর্ণ");
+                        totalData += dataSize;
+                        if (totalData > 0xFFFFFFFFL - 36L) throw new Exception("Merged WAV 4GB-এর বেশি হতে পারবে না");
+                        input.seek(offset);
+                        long remaining = dataSize;
+                        while (remaining > 0) {
+                            int count = input.read(buffer, 0, (int)Math.min(buffer.length, remaining));
+                            if (count <= 0) throw new Exception("WAV data পড়া যায়নি");
+                            out.write(buffer, 0, count);
+                            remaining -= count;
+                        }
+                    }
+                }
+                out.flush();
+            }
+        }
+        try (RandomAccessFile result = new RandomAccessFile(output, "rw")) {
+            result.seek(4);
+            writeWavUInt32(result, output.length() - 8L);
+            result.seek(dataOffset - 4L);
+            writeWavUInt32(result, totalData);
+        } catch (Exception error) {
+            if (output.exists()) output.delete();
+            throw error;
+        }
     }
 
     private void sortAudioFiles(java.util.ArrayList<File> files, int mode) {
@@ -1023,10 +1195,18 @@ public class OfflineNarrationExportActivity extends Activity {
             status.setText("Export location পাওয়া যায়নি। আবার চেষ্টা করো।");
             return;
         }
-        if (request == EXPORT_AUDIO
-                && (audioFile == null || !audioFile.exists() || audioFile.length() == 0)) {
-            status.setText("অডিও ফাইল পাওয়া যায়নি। আবার TTS তৈরি করো।");
-            return;
+        if (request == EXPORT_AUDIO) {
+            File exportSource = !batchExportQueue.isEmpty()
+                ? (batchExportIndex < batchExportQueue.size() ? batchExportQueue.get(batchExportIndex) : null)
+                : audioFile;
+            if (exportSource == null || !exportSource.exists() || exportSource.length() == 0) {
+                status.setText("Export করার WAV ফাইল পাওয়া যায়নি।");
+                if (!batchExportQueue.isEmpty()) {
+                    batchExportQueue.clear();
+                    batchExportIndex = 0;
+                }
+                return;
+            }
         }
         try (OutputStream out = getContentResolver().openOutputStream(uri)) {
             if (out == null) throw new Exception("ফাইল খোলা যায়নি");
