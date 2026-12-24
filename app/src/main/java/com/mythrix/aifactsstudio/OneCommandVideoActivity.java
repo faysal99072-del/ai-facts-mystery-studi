@@ -502,13 +502,11 @@ public class OneCommandVideoActivity extends Activity {
             status.setText("AI ফলাফলে 4 নম্বর Subtitle Draft section পাওয়া যায়নি। আগে AI Story + Production তৈরি করো।");
             return;
         }
-        latestPromptPack = latestPromptPack;
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.setType("text/plain");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_TITLE, "Mythrix_Subtitle_Draft.txt");
         startActivityForResult(intent, EXPORT_SUBTITLE_DRAFT);
-        latestScenePlan = latestScenePlan;
         pendingSubtitleDraft = subtitles;
     }
 
