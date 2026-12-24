@@ -248,6 +248,7 @@ public class OfflineNarrationExportActivity extends Activity {
         voiceSettings.setAllCaps(false);
         voiceSettings.setOnClickListener(v -> {
             try {
+                // Use the platform settings action string; ACTION_TTS_SETTINGS is not in the public SDK.
                 startActivity(new Intent("com.android.settings.TTS_SETTINGS"));
             } catch (Exception e) {
                 status.setText("TTS settings খোলা যায়নি: " + e.getMessage());
