@@ -198,7 +198,7 @@ public class StoryCreatorActivity extends Activity {
             + " story in " + (language.isEmpty() ? "Bangla" : language) + ". Use this premise: "
             + premise + " Protagonist: " + hero + " Central conflict: " + conflict
             + ". Build a coherent beginning, escalating middle, satisfying climax and earned ending. "
-            + "Keep character motivations consistent, avoid filler and do not copy existing copyrighted stories. "
+            + "Write like a thoughtful human novelist, not like an AI or a translated template. Use natural, vivid but simple prose, believable dialogue only when supported by the user-created premise, varied sentence lengths, clear character emotions shown through actions and choices, and smooth scene transitions. Avoid robotic phrasing, repetitive descriptions, generic moral lessons, excessive exposition, and unnatural vocabulary. Make every paragraph feel connected and readable. Preserve the supplied premise and character details; do not invent major facts that contradict them. Keep character motivations consistent, avoid filler and do not copy existing copyrighted stories. "
             + "If any detail is missing, ask for clarification instead of inventing facts.\n\n"
             + "NOTE\nThis is an offline planning blueprint and AI prompt. It is not a completed story or AI-generated chapter.\n";
         output.setText(latest);
