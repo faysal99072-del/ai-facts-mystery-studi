@@ -135,6 +135,14 @@ public class MainActivity extends Activity {
             startActivity(creator);
         });
 
+        addButton("PROJECT MANAGER • SAVE / LOAD", v -> {
+            Intent projects = new Intent(this, ProjectLibraryActivity.class);
+            projects.putExtra("novel_url", novelUrl.getText().toString());
+            projects.putExtra("chapter_text", chapterText.getText().toString());
+            projects.putExtra("narration_text", narrationText.getText().toString());
+            startActivityForResult(projects, 202);
+        });
+
         addButton("CLEAR ALL", v -> {
             chapterText.setText("");
             narrationText.setText("");
@@ -308,6 +316,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 202 && resultCode == RESULT_OK && data != null) {
+            novelUrl.setText(data.getStringExtra("novel_url") == null ? "" : data.getStringExtra("novel_url"));
+            chapterText.setText(data.getStringExtra("chapter_text") == null ? "" : data.getStringExtra("chapter_text"));
+            narrationText.setText(data.getStringExtra("narration_text") == null ? "" : data.getStringExtra("narration_text"));
+            Toast.makeText(this, "Project loaded into workspace", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (requestCode == 101 && resultCode == RESULT_OK && data != null) {
             try {
                 Uri uri = data.getData();
