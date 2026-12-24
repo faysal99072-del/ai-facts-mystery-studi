@@ -10,6 +10,10 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity
+            android:name=".OfflineNarrationExportActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".NarrationVideoExportActivity"
             android:exported="false" />
 
