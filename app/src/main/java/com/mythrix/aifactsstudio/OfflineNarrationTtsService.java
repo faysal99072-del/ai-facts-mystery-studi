@@ -114,13 +114,16 @@ public class OfflineNarrationTtsService extends Service {
                 return;
             }
             android.speech.tts.Voice offlineVoice = null;
+            String requestedVoiceName = intent.getStringExtra("voice_name");
             java.util.Set<android.speech.tts.Voice> voices = tts.getVoices();
             if (voices != null) {
                 for (android.speech.tts.Voice voice : voices) {
                     if (voice == null || voice.isNetworkConnectionRequired()) continue;
                     Locale voiceLocale = voice.getLocale();
                     if (voiceLocale == null || !voiceLocale.getLanguage().equals(requestedLocale.getLanguage())) continue;
-                    if (offlineVoice == null ||
+                    if (requestedVoiceName != null && !requestedVoiceName.trim().isEmpty()) {
+                        if (requestedVoiceName.equals(voice.getName())) { offlineVoice = voice; break; }
+                    } else if (offlineVoice == null ||
                             requestedLocale.getCountry().equalsIgnoreCase(voiceLocale.getCountry())) {
                         offlineVoice = voice;
                         if (requestedLocale.getCountry().equalsIgnoreCase(voiceLocale.getCountry())) break;
