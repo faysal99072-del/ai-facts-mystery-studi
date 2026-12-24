@@ -128,6 +128,11 @@ public class MainActivity extends Activity {
             startActivity(creator);
         });
 
+        addButton("DAILY CREATOR INTELLIGENCE • TRENDS + ANALYTICS", v -> {
+            Intent intelligence = new Intent(this, DailyCreatorIntelligenceActivity.class);
+            startActivity(intelligence);
+        });
+
         addButton("PROJECT MANAGER • SAVE / LOAD", v -> {
             Intent projects = new Intent(this, ProjectLibraryActivity.class);
             projects.putExtra("novel_url", novelUrl.getText().toString());
