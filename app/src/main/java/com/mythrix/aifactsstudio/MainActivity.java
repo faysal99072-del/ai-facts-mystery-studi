@@ -115,6 +115,11 @@ public class MainActivity extends Activity {
         addButton("SAVE NARRATION", v -> saveFile());
 
         addLabel("OFFLINE VIDEO EDITOR");
+        addButton("CREATE IMAGE + NARRATION SLIDESHOW MP4", v -> {
+            Intent slideshow = new Intent(this, ImageSlideshowActivity.class);
+            startActivity(slideshow);
+        });
+
         addButton("OPEN VIDEO CUTTER", v -> {
             Intent editor = new Intent(this, OfflineVideoEditorActivity.class);
             startActivity(editor);
