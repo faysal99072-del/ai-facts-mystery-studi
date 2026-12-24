@@ -37,6 +37,7 @@ public class OneCommandVideoActivity extends Activity {
     private static final int IMPORT_SOURCE = 504;
     private static final int EXPORT_FLOW_PROMPTS = 505;
     private static final int EXPORT_SUBTITLE_DRAFT = 506;
+    private static final int EXPORT_SUBTITLE_SRT = 507;
     private EditText commandField, sourceField, durationField, languageField, aiOutput;
     private String latestAiOutput = "";
     private TextView status;
@@ -146,6 +147,12 @@ public class OneCommandVideoActivity extends Activity {
         exportSubtitles.setAllCaps(false);
         exportSubtitles.setOnClickListener(v -> exportSubtitleDraft());
         page.addView(exportSubtitles, params());
+
+        Button exportSrt = new Button(this);
+        exportSrt.setText("Estimated Subtitle SRT Export");
+        exportSrt.setAllCaps(false);
+        exportSrt.setOnClickListener(v -> exportSubtitleSrt());
+        page.addView(exportSrt, params());
 
         Button prepare = new Button(this);
         prepare.setText("প্রোডাকশন প্ল্যান তৈরি");
@@ -510,6 +517,74 @@ public class OneCommandVideoActivity extends Activity {
         pendingSubtitleDraft = subtitles;
     }
 
+    private void exportSubtitleSrt() {
+        String result = aiOutput.getText().toString().trim();
+        String subtitles = extractSection(result, 4, 5);
+        if (subtitles.isEmpty()) {
+            status.setText("AI ফলাফলে 4 নম্বর Subtitle Draft section পাওয়া যায়নি। আগে AI Story + Production তৈরি করো।");
+            return;
+        }
+        int minutes;
+        try {
+            minutes = Integer.parseInt(durationField.getText().toString().trim());
+            if (minutes < 1 || minutes > 60) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            status.setText("SRT timing estimate-এর জন্য ভিডিওর দৈর্ঘ্য ১ থেকে ৬০ মিনিটের মধ্যে দাও।");
+            return;
+        }
+        java.util.ArrayList<String> captions = new java.util.ArrayList<>();
+        String[] lines = subtitles.split("\\r?\\n");
+        for (String raw : lines) {
+            String line = raw.replaceFirst("^\\s*(?:[-*•]+|\\d+[.)])\\s*", "").trim();
+            if (line.isEmpty()) continue;
+            StringBuilder chunk = new StringBuilder();
+            for (String word : line.split("\\s+")) {
+                if (chunk.length() > 0 && chunk.length() + word.length() + 1 > 42) {
+                    captions.add(chunk.toString());
+                    chunk.setLength(0);
+                }
+                if (chunk.length() > 0) chunk.append(' ');
+                chunk.append(word);
+            }
+            if (chunk.length() > 0) captions.add(chunk.toString());
+        }
+        if (captions.isEmpty()) {
+            status.setText("Subtitle Draft-এ কোনো caption line পাওয়া যায়নি।");
+            return;
+        }
+        long totalMs = minutes * 60_000L;
+        long totalWeight = 0;
+        for (String caption : captions) totalWeight += Math.max(1, caption.length());
+        long cursor = 0;
+        StringBuilder srt = new StringBuilder();
+        for (int i = 0; i < captions.size(); i++) {
+            long weight = Math.max(1, captions.get(i).length());
+            long end = (i == captions.size() - 1) ? totalMs
+                : cursor + Math.max(900L, (totalMs * weight) / totalWeight);
+            if (end > totalMs) end = totalMs;
+            if (end <= cursor) end = Math.min(totalMs, cursor + 900L);
+            srt.append(i + 1).append("\\n")
+                .append(formatSrtTime(cursor)).append(" --> ").append(formatSrtTime(end)).append("\\n")
+                .append(captions.get(i)).append("\\n\\n");
+            cursor = end;
+        }
+        pendingSubtitleDraft = srt.toString().trim() + "\\n";
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.setType("application/x-subrip");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.putExtra(Intent.EXTRA_TITLE, "Mythrix_Subtitles_Estimated.srt");
+        startActivityForResult(intent, EXPORT_SUBTITLE_SRT);
+        status.setText("SRT তৈরি হয়েছে। সময়গুলো ভিডিওর নির্ধারিত দৈর্ঘ্য ধরে অনুমান করা; narration audio-এর সঙ্গে মিলিয়ে ঠিক করে নিও।");
+    }
+
+    private String formatSrtTime(long millis) {
+        long hours = millis / 3_600_000L;
+        long minutes = (millis % 3_600_000L) / 60_000L;
+        long seconds = (millis % 60_000L) / 1_000L;
+        long ms = millis % 1_000L;
+        return String.format(java.util.Locale.US, "%02d:%02d:%02d,%03d", hours, minutes, seconds, ms);
+    }
+
     private void copyAiResult() {
         String result = aiOutput == null ? "" : aiOutput.getText().toString().trim();
         if (result.isEmpty()) {
@@ -730,7 +805,7 @@ public class OneCommandVideoActivity extends Activity {
             readSourceFile(data.getData());
             return;
         }
-        if ((requestCode == SAVE_BRIEF || requestCode == 502 || requestCode == 503 || requestCode == EXPORT_FLOW_PROMPTS || requestCode == EXPORT_SUBTITLE_DRAFT) && resultCode == RESULT_OK && data != null) {
+        if ((requestCode == SAVE_BRIEF || requestCode == 502 || requestCode == 503 || requestCode == EXPORT_FLOW_PROMPTS || requestCode == EXPORT_SUBTITLE_DRAFT || requestCode == EXPORT_SUBTITLE_SRT) && resultCode == RESULT_OK && data != null) {
             try {
                 Uri uri = data.getData();
                 OutputStream out = getContentResolver().openOutputStream(uri);
@@ -741,9 +816,10 @@ public class OneCommandVideoActivity extends Activity {
                 out.write(content.getBytes("UTF-8"));
                 out.close();
                 status.setText(requestCode == SAVE_BRIEF ? "প্রোডাকশন প্ল্যান সেভ হয়েছে।"
+                    : (requestCode == EXPORT_SUBTITLE_SRT ? "Estimated Subtitle SRT export হয়েছে।"
                     : (requestCode == EXPORT_SUBTITLE_DRAFT ? "Subtitle Draft TXT export হয়েছে।"
                     : (requestCode == EXPORT_FLOW_PROMPTS ? "Google Flow scene prompt TXT export হয়েছে।"
-                    : (requestCode == 502 ? "Scene Plan Export হয়েছে।" : "AI Prompt Pack Export হয়েছে."))));
+                    : (requestCode == 502 ? "Scene Plan Export হয়েছে।" : "AI Prompt Pack Export হয়েছে.")))));
             } catch (Exception e) {
                 status.setText("সেভ করা যায়নি: " + e.getMessage());
             }
