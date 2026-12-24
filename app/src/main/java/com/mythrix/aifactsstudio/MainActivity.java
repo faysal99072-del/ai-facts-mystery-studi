@@ -96,6 +96,9 @@ public class MainActivity extends Activity {
         root.addView(narrationText, params());
 
         addButton("SPEAK HINDI OFFLINE", v -> speak());
+        addButton("CREATE OFFLINE NARRATION WAV", v -> {
+            startActivity(new Intent(this, OfflineNarrationExportActivity.class));
+        });
         addButton("STOP VOICE", v -> { if (tts != null) tts.stop(); });
         addButton("SAVE NARRATION", v -> saveFile());
 
