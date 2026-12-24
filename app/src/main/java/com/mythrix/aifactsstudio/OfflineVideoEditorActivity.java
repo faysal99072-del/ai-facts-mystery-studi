@@ -105,7 +105,10 @@ public class OfflineVideoEditorActivity extends Activity {
         status.setTextColor(Color.WHITE);
         status.setPadding(0, dp(18), 0, 0);
         page.addView(status);
-        setContentView(page);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(page);
+        setContentView(scroll);
     }
 
     private void requestOutput() {
