@@ -2,6 +2,10 @@ package com.mythrix.aifactsstudio;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.net.Uri;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import android.content.SharedPreferences;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -26,6 +30,7 @@ import java.io.OutputStream;
  */
 public class OneCommandVideoActivity extends Activity {
     private static final int SAVE_BRIEF = 501;
+    private static final int IMPORT_SOURCE = 504;
     private EditText commandField, sourceField, durationField, languageField;
     private TextView status;
     private String latestBrief = "";
@@ -71,6 +76,12 @@ public class OneCommandVideoActivity extends Activity {
 
         addLabel(page, "গল্প / Chapter Text");
         sourceField = addEdit(page, "এখানে গল্পের লেখা পেস্ট করো।", 8);
+
+        Button importSource = new Button(this);
+        importSource.setText("ফোন থেকে Chapter TXT Import");
+        importSource.setAllCaps(false);
+        importSource.setOnClickListener(v -> importSourceFile());
+        page.addView(importSource, params());
 
         addLabel(page, "ভিডিওর দৈর্ঘ্য (মিনিট)");
         durationField = addEdit(page, "6", 1);
@@ -163,6 +174,36 @@ public class OneCommandVideoActivity extends Activity {
         return p;
     }
 
+
+
+    private void importSourceFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.setType("text/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(intent, IMPORT_SOURCE);
+    }
+
+    private void readSourceFile(Uri uri) {
+        status.setText("Chapter file পড়া হচ্ছে...");
+        new Thread(() -> {
+            StringBuilder text = new StringBuilder();
+            try (InputStream input = getContentResolver().openInputStream(uri);
+                 BufferedReader reader = new BufferedReader(new InputStreamReader(input, "UTF-8"))) {
+                if (reader == null) throw new Exception("ফাইল খোলা যায়নি।");
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    text.append(line).append("\\n");
+                    if (text.length() > 2_000_000) throw new Exception("ফাইলটি ২ MB-এর বেশি। ছোট TXT ফাইল ব্যবহার করো।");
+                }
+                runOnUiThread(() -> {
+                    sourceField.setText(text.toString().trim());
+                    status.setText("Chapter TXT import হয়েছে। এখন গল্প যাচাই করে প্ল্যান তৈরি করো।");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("Import ব্যর্থ: " + e.getMessage()));
+            }
+        }).start();
+    }
 
     private void restoreProjectDraft() {
         restoringDraft = true;
@@ -402,6 +443,10 @@ public class OneCommandVideoActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == IMPORT_SOURCE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            readSourceFile(data.getData());
+            return;
+        }
         if ((requestCode == SAVE_BRIEF || requestCode == 502 || requestCode == 503) && resultCode == RESULT_OK && data != null) {
             try {
                 Uri uri = data.getData();
