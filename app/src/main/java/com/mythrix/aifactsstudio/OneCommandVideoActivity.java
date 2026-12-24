@@ -25,6 +25,7 @@ public class OneCommandVideoActivity extends Activity {
     private TextView status;
     private String latestBrief = "";
     private String latestScenePlan = "";
+    private String latestPromptPack = "";
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -87,6 +88,18 @@ public class OneCommandVideoActivity extends Activity {
         scenes.setAllCaps(false);
         scenes.setOnClickListener(v -> createScenePlan());
         page.addView(scenes, params());
+
+        Button promptPack = new Button(this);
+        promptPack.setText("AI PROMPT PACK তৈরি");
+        promptPack.setAllCaps(false);
+        promptPack.setOnClickListener(v -> createPromptPack());
+        page.addView(promptPack, params());
+
+        Button savePromptPack = new Button(this);
+        savePromptPack.setText("AI PROMPT PACK Export");
+        savePromptPack.setAllCaps(false);
+        savePromptPack.setOnClickListener(v -> savePromptPack());
+        page.addView(savePromptPack, params());
 
         Button saveScenes = new Button(this);
         saveScenes.setText("Scene Plan Export");
@@ -228,6 +241,68 @@ public class OneCommandVideoActivity extends Activity {
         Toast.makeText(this, "Scene plan ready", Toast.LENGTH_SHORT).show();
     }
 
+    private void createPromptPack() {
+        String command = commandField.getText().toString().trim();
+        String source = sourceField.getText().toString().trim();
+        String language = languageField.getText().toString().trim();
+        if (command.isEmpty() || source.isEmpty()) {
+            status.setText("AI Prompt Pack বানাতে কমান্ড ও গল্প দুটোই দাও।");
+            return;
+        }
+        int minutes;
+        try {
+            minutes = Integer.parseInt(durationField.getText().toString().trim());
+            if (minutes < 1 || minutes > 60) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            status.setText("ভিডিওর দৈর্ঘ্য ১ থেকে ৬০ মিনিটের মধ্যে দাও।");
+            return;
+        }
+
+        latestPromptPack =
+            "MYTHRIX AI PRODUCTION PROMPT PACK\\n" +
+            "=================================\\n\\n" +
+            "CREATOR COMMAND\\n" + command + "\\n\\n" +
+            "TARGET LENGTH\\n" + minutes + " minutes\\n\\n" +
+            "OUTPUT LANGUAGE\\n" + (language.isEmpty() ? "Roman Hindi" : language) + "\\n\\n" +
+            "ROLE\\n" +
+            "Act as a careful manhwa recap writer, story analyst, continuity editor and video production planner.\\n\\n" +
+            "SOURCE MATERIAL\\n" + source + "\\n\\n" +
+            "REQUIRED WORKFLOW\\n" +
+            "1. Read the supplied source fully before writing.\\n" +
+            "2. Identify characters, relationships, locations and the chronological events.\\n" +
+            "3. Write an original, natural creator-style narration in the requested language. For Roman Hindi, use Hindi words written in Latin letters.\\n" +
+            "4. Preserve the source meaning and character names. Do not invent events, dialogue, powers or relationships. Mark uncertainty instead of guessing.\\n" +
+            "5. Start with a compelling, accurate hook; avoid robotic introductions and repetitive filler.\\n" +
+            "6. Add brief natural transitions and occasional viewer-engagement questions without begging for likes or subscriptions.\\n" +
+            "7. Create a scene-by-scene plan with narration excerpt, visual direction, character continuity notes and approximate duration.\\n" +
+            "8. Suggest original or properly licensed visuals. Do not copy panels or long passages from copyrighted source material.\\n" +
+            "9. Add subtitle text aligned to narration and flag any timing that must be checked against the final voice track.\\n" +
+            "10. Finish with a quality checklist for names, continuity, factual accuracy, audio, subtitles and export.\\n\\n" +
+            "OUTPUT ORDER\\n" +
+            "A. Story summary and character list\\n" +
+            "B. Final narration script\\n" +
+            "C. Scene-by-scene visual plan\\n" +
+            "D. Subtitle draft\\n" +
+            "E. Editing and quality checklist\\n\\n" +
+            "IMPORTANT\\n" +
+            "This prompt pack is prepared offline. No AI provider has been contacted and no video has been rendered by this screen. Review the output before publishing.\\n";
+
+        status.setText("AI Prompt Pack তৈরি হয়েছে। এটি কপি করে সংযুক্ত AI সেবায় ব্যবহার বা TXT হিসেবে Export করতে পারো।");
+        Toast.makeText(this, "Prompt pack ready", Toast.LENGTH_SHORT).show();
+    }
+
+    private void savePromptPack() {
+        if (latestPromptPack.isEmpty()) {
+            createPromptPack();
+            if (latestPromptPack.isEmpty()) return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.setType("text/plain");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.putExtra(Intent.EXTRA_TITLE, "Mythrix_AI_Prompt_Pack.txt");
+        startActivityForResult(intent, 503);
+    }
+
     private void saveScenePlan() {
         if (latestScenePlan.isEmpty()) {
             createScenePlan();
@@ -255,15 +330,15 @@ public class OneCommandVideoActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if ((requestCode == SAVE_BRIEF || requestCode == 502) && resultCode == RESULT_OK && data != null) {
+        if ((requestCode == SAVE_BRIEF || requestCode == 502 || requestCode == 503) && resultCode == RESULT_OK && data != null) {
             try {
                 Uri uri = data.getData();
                 OutputStream out = getContentResolver().openOutputStream(uri);
                 if (out == null) throw new Exception("ফাইল খোলা যায়নি");
-                String content = requestCode == SAVE_BRIEF ? latestBrief : latestScenePlan;
+                String content = requestCode == SAVE_BRIEF ? latestBrief : (requestCode == 502 ? latestScenePlan : latestPromptPack);
                 out.write(content.getBytes("UTF-8"));
                 out.close();
-                status.setText(requestCode == SAVE_BRIEF ? "প্রোডাকশন প্ল্যান সেভ হয়েছে।" : "Scene Plan Export হয়েছে।");
+                status.setText(requestCode == SAVE_BRIEF ? "প্রোডাকশন প্ল্যান সেভ হয়েছে।" : (requestCode == 502 ? "Scene Plan Export হয়েছে।" : "AI Prompt Pack Export হয়েছে।"));
             } catch (Exception e) {
                 status.setText("সেভ করা যায়নি: " + e.getMessage());
             }
