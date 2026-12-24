@@ -442,6 +442,20 @@ public class OfflineNarrationTtsService extends Service {
         throw new Exception("WAV format section পাওয়া যায়নি");
     }
 
+    private void validateWavContainer(RandomAccessFile file) throws Exception {
+        if (file.length() < 44L) throw new Exception("WAV ফাইল খুব ছোট বা অসম্পূর্ণ");
+        file.seek(0);
+        byte[] riff = new byte[4];
+        byte[] wave = new byte[4];
+        file.readFully(riff);
+        readUInt32(file);
+        file.readFully(wave);
+        if (!"RIFF".equals(new String(riff, "US-ASCII"))
+                || !"WAVE".equals(new String(wave, "US-ASCII"))) {
+            throw new Exception("সঠিক RIFF/WAVE ফাইল নয়");
+        }
+    }
+
     private long readUInt32(RandomAccessFile file) throws Exception {
         long a = file.readUnsignedByte();
         long b = file.readUnsignedByte();
@@ -463,8 +477,12 @@ public class OfflineNarrationTtsService extends Service {
         int dataOffset;
         try {
             try (RandomAccessFile first = new RandomAccessFile(files.get(0), "r")) {
+                validateWavContainer(first);
                 byte[] expectedFormat = readFormatChunk(first);
                 dataOffset = findDataOffset(first);
+                if (dataOffset < 12 || dataOffset > first.length()) {
+                    throw new Exception("প্রথম WAV ফাইলের header সঠিক নয়");
+                }
                 byte[] header = new byte[dataOffset];
                 first.seek(0);
                 first.readFully(header);
@@ -472,20 +490,33 @@ public class OfflineNarrationTtsService extends Service {
                     out.write(header);
                     byte[] buffer = new byte[16384];
                     for (File part : files) {
+                        if (part == null || !part.isFile() || part.length() == 0) {
+                            throw new Exception("একটি WAV অংশ পাওয়া যায়নি বা খালি");
+                        }
                         try (RandomAccessFile input = new RandomAccessFile(part, "r")) {
+                            validateWavContainer(input);
                             byte[] actualFormat = readFormatChunk(input);
                             if (!Arrays.equals(expectedFormat, actualFormat)) {
                                 throw new Exception("WAV অংশগুলোর audio format এক নয়; ফাইল একত্র করা বন্ধ করা হয়েছে");
                             }
                             int offset = findDataOffset(input);
+                            if (offset < 4 || offset > input.length()) {
+                                throw new Exception("WAV data offset সঠিক নয়");
+                            }
                             input.seek(offset - 4);
                             long dataSize = readUInt32(input);
+                            if (dataSize == 0L || dataSize > input.length() - offset) {
+                                throw new Exception("WAV audio data অসম্পূর্ণ বা ভুল দৈর্ঘ্যের");
+                            }
+                            if (totalData > 0xFFFFFFFFL - dataSize) {
+                                throw new Exception("WAV ফাইলের audio data সীমা ছাড়িয়ে গেছে");
+                            }
                             totalData += dataSize;
                             input.seek(offset);
                             long remaining = dataSize;
                             while (remaining > 0) {
                                 int count = input.read(buffer, 0, (int)Math.min(buffer.length, remaining));
-                                if (count < 0) throw new Exception("WAV অংশ অসম্পূর্ণ");
+                                if (count <= 0) throw new Exception("WAV অংশ অসম্পূর্ণ");
                                 out.write(buffer, 0, count);
                                 remaining -= count;
                             }
@@ -495,10 +526,18 @@ public class OfflineNarrationTtsService extends Service {
                 }
             }
             try (RandomAccessFile merged = new RandomAccessFile(output, "rw")) {
+                long riffSize = output.length() - 8L;
+                if (riffSize < 36L || riffSize > 0xFFFFFFFFL || totalData > 0xFFFFFFFFL) {
+                    throw new Exception("চূড়ান্ত WAV ফাইলের আকার সমর্থিত সীমার বাইরে");
+                }
                 merged.seek(4);
-                writeUInt32(merged, output.length() - 8);
+                writeUInt32(merged, riffSize);
                 merged.seek(dataOffset - 4);
                 writeUInt32(merged, totalData);
+                validateWavContainer(merged);
+                if (merged.length() != riffSize + 8L) {
+                    throw new Exception("চূড়ান্ত WAV ফাইল যাচাই করা যায়নি");
+                }
             }
         } catch (Exception e) {
             if (output.exists()) output.delete();
