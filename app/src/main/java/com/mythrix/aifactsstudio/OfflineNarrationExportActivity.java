@@ -55,10 +55,13 @@ public class OfflineNarrationExportActivity extends Activity {
                 int done = intent.getIntExtra("done", 0);
                 int total = intent.getIntExtra("total", 0);
                 lastPercent = percent;
+                clockHandler.removeCallbacks(clockTick);
+                clockHandler.post(clockTick);
                 progress.setProgress(percent);
                 status.setText("TTS তৈরি হচ্ছে... " + percent + "%  (" + done + "/" + total + " অংশ)");
                 updateTiming(percent);
             } else if (OfflineNarrationTtsService.ACTION_DONE.equals(action)) {
+                clockHandler.removeCallbacks(clockTick);
                 lastPercent = 100;
                 String path = intent.getStringExtra("file");
                 audioFile = path == null ? null : new File(path);
@@ -76,6 +79,11 @@ public class OfflineNarrationExportActivity extends Activity {
                 long elapsed = startedAt > 0L ? System.currentTimeMillis() - startedAt : 0L;
                 status.setText("TTS সমস্যা: " + intent.getStringExtra("message"));
                 timing.setText("সময়: " + formatDuration(elapsed) + " • তৈরি বন্ধ হয়েছে");
+            } else if (OfflineNarrationTtsService.ACTION_CANCELLED.equals(action)) {
+                clockHandler.removeCallbacks(clockTick);
+                long elapsed = startedAt > 0L ? System.currentTimeMillis() - startedAt : 0L;
+                status.setText(intent.getStringExtra("message"));
+                timing.setText("সময়: " + formatDuration(elapsed) + " • TTS বন্ধ করা হয়েছে");
             }
         }
     };
@@ -185,6 +193,7 @@ public class OfflineNarrationExportActivity extends Activity {
         filter.addAction(OfflineNarrationTtsService.ACTION_PROGRESS);
         filter.addAction(OfflineNarrationTtsService.ACTION_DONE);
         filter.addAction(OfflineNarrationTtsService.ACTION_ERROR);
+        filter.addAction(OfflineNarrationTtsService.ACTION_CANCELLED);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(ttsReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -192,7 +201,6 @@ public class OfflineNarrationExportActivity extends Activity {
         }
         receiverRegistered = true;
         restoreTtsState();
-        clockHandler.post(clockTick);
     }
 
     @Override protected void onStop() {
@@ -229,6 +237,8 @@ public class OfflineNarrationExportActivity extends Activity {
         audioFile = path.isEmpty() ? null : new File(path);
         if (audioFile != null && audioFile.exists() && audioFile.length() > 0) exportAudioButton.setEnabled(true);
         if ("running".equals(state)) {
+            clockHandler.removeCallbacks(clockTick);
+            clockHandler.post(clockTick);
             status.setText("ব্যাকগ্রাউন্ডে TTS চলছে... " + lastPercent + "%");
             updateTiming(lastPercent);
         } else if ("completed".equals(state) && audioFile != null && audioFile.exists()) {
@@ -237,6 +247,7 @@ public class OfflineNarrationExportActivity extends Activity {
             status.setText("আগের TTS সম্পন্ন হয়েছে। WAV ফাইল Export করতে পারো।");
             timing.setText("সময়: " + formatDuration(System.currentTimeMillis() - startedAt) + " • সম্পন্ন");
         } else if ("failed".equals(state) || "cancelled".equals(state)) {
+            clockHandler.removeCallbacks(clockTick);
             status.setText(prefs.getString("message", "আগের TTS কাজ শেষ হয়নি।"));
             timing.setText("আগের TTS কাজ বন্ধ হয়েছে।");
         }
