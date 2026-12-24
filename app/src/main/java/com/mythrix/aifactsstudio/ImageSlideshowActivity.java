@@ -221,10 +221,11 @@ public class ImageSlideshowActivity extends Activity {
         try {
             EditedMediaItemSequence.Builder videoBuilder =
                 new EditedMediaItemSequence.Builder(ImmutableSet.of(C.TRACK_TYPE_VIDEO));
-            for (Uri uri : imageUris) {
+            for (int sceneIndex = 0; sceneIndex < imageUris.size(); sceneIndex++) {
+                Uri uri = imageUris.get(sceneIndex);
                 MediaItem image = new MediaItem.Builder()
                     .setUri(uri)
-                    .setImageDurationMs(baseSceneDurationMs + (imageUris.indexOf(uri) < remainderMs ? 1L : 0L))
+                    .setImageDurationMs(baseSceneDurationMs + (sceneIndex < remainderMs ? 1L : 0L))
                     .build();
                 EditedMediaItem edited = new EditedMediaItem.Builder(image)
                     .setFrameRate(30)
