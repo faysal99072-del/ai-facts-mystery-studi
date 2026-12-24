@@ -11,7 +11,11 @@
 
         <activity android:name=".AiSettingsActivity" android:exported="false" />
 
-        <activity android:name=".ProjectLibraryActivity" android:exported="false" />\n\n        <activity android:name=".GoogleFlowImageWorkflowActivity" android:exported="false" />
+        <activity android:name=".ProjectLibraryActivity" android:exported="false" />
+
+        <activity android:name=".ImageSlideshowActivity" android:exported="false" />
+
+        <activity android:name=".GoogleFlowImageWorkflowActivity" android:exported="false" />
 
         <activity
             android:name=".StoryCreatorActivity"
