@@ -578,12 +578,12 @@ public class OneCommandVideoActivity extends Activity {
             long end = (i == captions.size() - 1) ? totalMs
                 : (totalMs * cumulativeWeight) / totalWeight;
             if (end <= cursor) end = Math.min(totalMs, cursor + 1L);
-            srt.append(i + 1).append("\\n")
-                .append(formatSrtTime(cursor)).append(" --> ").append(formatSrtTime(end)).append("\\n")
-                .append(captions.get(i)).append("\\n\\n");
+            srt.append(i + 1).append("\n")
+                .append(formatSrtTime(cursor)).append(" --> ").append(formatSrtTime(end)).append("\n")
+                .append(captions.get(i)).append("\n\n");
             cursor = end;
         }
-        pendingSubtitleDraft = srt.toString().trim() + "\\n";
+        pendingSubtitleDraft = srt.toString().trim() + "\n";
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.setType("application/x-subrip");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -683,7 +683,8 @@ public class OneCommandVideoActivity extends Activity {
         }
         if (parts.isEmpty()) parts.add(source);
 
-        int sceneCount = Math.max(minutes * 7, Math.min(240, minutes * 8));
+        int sceneCount = minutes * 8;
+        int totalDurationSeconds = minutes * 60;
         StringBuilder plan = new StringBuilder();
         plan.append("MYTHRIX SCENE-BY-SCENE PLAN\n");
         plan.append("==========================\n");
@@ -696,8 +697,10 @@ public class OneCommandVideoActivity extends Activity {
             int from = (int)(((long)i * parts.size()) / sceneCount);
             int to = (int)(((long)(i + 1) * parts.size()) / sceneCount);
             if (to <= from && from < parts.size()) to = from + 1;
-            plan.append("SCENE ").append(i + 1).append(" (").append(i * 15)
-                .append("-").append((i + 1) * 15).append(" sec)\n");
+            int sceneStartSeconds = (i * totalDurationSeconds) / sceneCount;
+            int sceneEndSeconds = ((i + 1) * totalDurationSeconds) / sceneCount;
+            plan.append("SCENE ").append(i + 1).append(" (").append(sceneStartSeconds)
+                .append("-").append(sceneEndSeconds).append(" sec)\n");
             if (from >= parts.size()) {
                 plan.append("Narration: [Add a short transition or pause after reviewing the story.]\n");
             } else {
@@ -825,9 +828,11 @@ public class OneCommandVideoActivity extends Activity {
                 Uri uri = data.getData();
                 OutputStream out = getContentResolver().openOutputStream(uri);
                 if (out == null) throw new Exception("ফাইল খোলা যায়নি");
-                String content = requestCode == SAVE_BRIEF ? latestBrief
-                    : (requestCode == EXPORT_SUBTITLE_DRAFT ? pendingSubtitleDraft
-                    : (requestCode == 502 || requestCode == EXPORT_FLOW_PROMPTS ? latestScenePlan : latestPromptPack));
+                String content;
+                if (requestCode == SAVE_BRIEF) content = latestBrief;
+                else if (requestCode == EXPORT_SUBTITLE_DRAFT || requestCode == EXPORT_SUBTITLE_SRT) content = pendingSubtitleDraft;
+                else if (requestCode == 502 || requestCode == EXPORT_FLOW_PROMPTS) content = latestScenePlan;
+                else content = latestPromptPack;
                 out.write(content.getBytes("UTF-8"));
                 out.close();
                 status.setText(requestCode == SAVE_BRIEF ? "প্রোডাকশন প্ল্যান সেভ হয়েছে।"
