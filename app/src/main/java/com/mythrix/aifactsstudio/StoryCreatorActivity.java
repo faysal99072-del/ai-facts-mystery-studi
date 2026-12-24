@@ -16,10 +16,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.OutputStream;
 
-/**
- * Offline story-planning workspace. Produces a structured story blueprint,
- * not an AI-written full story; an AI provider can use the exported prompt later.
- */
+/** Story blueprint workspace with optional Gemini-powered full-story generation. */
 public class StoryCreatorActivity extends Activity {
     private static final int SAVE_BLUEPRINT = 901;
     private EditText titleField, genreField, premiseField, heroField, conflictField, languageField;
@@ -27,6 +24,7 @@ public class StoryCreatorActivity extends Activity {
     private SharedPreferences prefs;
     private boolean restoring;
     private String latest = "";
+    private boolean aiGenerating = false;
 
     private int dp(int n) {
         return (int)(n * getResources().getDisplayMetrics().density + 0.5f);
@@ -218,6 +216,11 @@ public class StoryCreatorActivity extends Activity {
     }
 
     private void generateAiStory() {
+        if (aiGenerating) {
+            status.setText("আগের গল্পটি Gemini তৈরি করছে। একটু অপেক্ষা করো।");
+            return;
+        }
+        aiGenerating = true;
         String prompt = "You are Mythrix's continuously improving story editor, narrator and audience-retention writer. "
             + "Create an original, engaging and coherent story/video narration using the user's blueprint. "
             + "Preserve supplied character names, relationships, world rules and premise. Never copy existing books, comics, manhwa, films or copyrighted characters. "
