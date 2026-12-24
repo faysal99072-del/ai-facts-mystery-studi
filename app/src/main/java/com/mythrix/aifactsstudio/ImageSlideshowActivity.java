@@ -267,7 +267,7 @@ public class ImageSlideshowActivity extends Activity {
                 EditedMediaItem edited = new EditedMediaItem.Builder(image)
                     .setFrameRate(30)
                     .setEffects(new Effects(
-                        ImmutableSet.of(),
+                        java.util.Collections.emptyList(),
                         java.util.Collections.singletonList(
                             Presentation.createForWidthAndHeight(
                                 exportWidth, exportHeight, Presentation.LAYOUT_SCALE_TO_FIT))))
