@@ -1,0 +1,272 @@
+package com.mythrix.aifactsstudio;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Locale;
+
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.transformer.Composition;
+import androidx.media3.transformer.EditedMediaItem;
+import androidx.media3.transformer.EditedMediaItemSequence;
+import androidx.media3.transformer.ExportException;
+import androidx.media3.transformer.ExportResult;
+import androidx.media3.transformer.Transformer;
+import com.google.common.collect.ImmutableSet;
+
+/**
+ * Builds a local MP4 slideshow from selected still images and a narration track.
+ * Images are processed on-device with Media3 Transformer.
+ */
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
+public class ImageSlideshowActivity extends Activity {
+    private static final int PICK_IMAGES = 901;
+    private static final int PICK_AUDIO = 902;
+    private static final int PICK_OUTPUT = 903;
+    private final ArrayList<Uri> imageUris = new ArrayList<>();
+    private Uri audioUri;
+    private Uri outputUri;
+    private EditText secondsField;
+    private TextView status;
+    private Button exportButton;
+    private Transformer transformer;
+    private File outputFile;
+
+    private int dp(int n) {
+        return (int)(n * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(18), dp(24), dp(18), dp(24));
+        page.setBackgroundColor(Color.rgb(10, 18, 38));
+
+        TextView title = new TextView(this);
+        title.setText("MYTHRIX • IMAGE + VOICE EDITOR");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(21);
+        title.setGravity(Gravity.CENTER);
+        title.setTypeface(null, 1);
+        page.addView(title);
+
+        TextView note = new TextView(this);
+        note.setText("একাধিক ছবি ও narration অডিও একত্র করে ফোনেই MP4 slideshow তৈরি হবে। কোনো ফাইল সার্ভারে আপলোড হবে না।");
+        note.setTextColor(Color.LTGRAY);
+        note.setPadding(0, dp(14), 0, dp(16));
+        page.addView(note);
+
+        Button pickImages = new Button(this);
+        pickImages.setText("১) Scene Images নির্বাচন");
+        pickImages.setAllCaps(false);
+        pickImages.setOnClickListener(v -> {
+            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            pick.setType("image/*");
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            startActivityForResult(pick, PICK_IMAGES);
+        });
+        page.addView(pickImages);
+
+        Button pickAudio = new Button(this);
+        pickAudio.setText("২) Narration WAV / MP3 নির্বাচন");
+        pickAudio.setAllCaps(false);
+        pickAudio.setOnClickListener(v -> {
+            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            pick.setType("audio/*");
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(pick, PICK_AUDIO);
+        });
+        page.addView(pickAudio);
+
+        TextView durationLabel = new TextView(this);
+        durationLabel.setText("প্রতি ছবির সময় (সেকেন্ড)");
+        durationLabel.setTextColor(Color.rgb(255, 190, 70));
+        durationLabel.setPadding(0, dp(14), 0, dp(4));
+        page.addView(durationLabel);
+
+        secondsField = new EditText(this);
+        secondsField.setSingleLine(true);
+        secondsField.setText("4");
+        secondsField.setTextColor(Color.WHITE);
+        secondsField.setHintTextColor(Color.GRAY);
+        page.addView(secondsField);
+
+        exportButton = new Button(this);
+        exportButton.setText("৩) Slideshow MP4 তৈরি ও Export");
+        exportButton.setAllCaps(false);
+        exportButton.setEnabled(false);
+        exportButton.setOnClickListener(v -> chooseOutput());
+        page.addView(exportButton);
+
+        status = new TextView(this);
+        status.setTextColor(Color.WHITE);
+        status.setPadding(0, dp(18), 0, 0);
+        status.setText("ছবি ও narration নির্বাচন করো।");
+        page.addView(status);
+        setContentView(page);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (result != RESULT_OK || data == null) return;
+        if (request == PICK_IMAGES) {
+            imageUris.clear();
+            try {
+                if (data.getClipData() != null) {
+                    android.content.ClipData clips = data.getClipData();
+                    for (int i = 0; i < clips.getItemCount(); i++) {
+                        Uri uri = clips.getItemAt(i).getUri();
+                        imageUris.add(uri);
+                        keepPermission(uri);
+                    }
+                } else if (data.getData() != null) {
+                    imageUris.add(data.getData());
+                    keepPermission(data.getData());
+                }
+            } catch (Exception e) {
+                status.setText("ছবি নির্বাচন পড়া যায়নি: " + e.getMessage());
+            }
+            status.setText(imageUris.size() + "টি ছবি নির্বাচিত। ছবি বাছাইয়ের ক্রমেই slideshow হবে।");
+        } else if (request == PICK_AUDIO && data.getData() != null) {
+            audioUri = data.getData();
+            keepPermission(audioUri);
+            status.setText("Narration অডিও নির্বাচিত হয়েছে।");
+        } else if (request == PICK_OUTPUT && data.getData() != null) {
+            outputUri = data.getData();
+            startExport();
+        }
+        exportButton.setEnabled(!imageUris.isEmpty() && audioUri != null);
+    }
+
+    private void keepPermission(Uri uri) {
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {}
+    }
+
+    private void chooseOutput() {
+        if (imageUris.isEmpty() || audioUri == null) {
+            status.setText("কমপক্ষে একটি ছবি ও narration অডিও নির্বাচন করো।");
+            return;
+        }
+        if (imageUris.size() > 80) {
+            status.setText("একবারে সর্বোচ্চ ৮০টি ছবি ব্যবহার করো, যাতে ফোনে চাপ কম পড়ে।");
+            return;
+        }
+        int seconds;
+        try {
+            seconds = Integer.parseInt(secondsField.getText().toString().trim());
+            if (seconds < 2 || seconds > 20) throw new NumberFormatException();
+        } catch (Exception e) {
+            status.setText("প্রতি ছবির সময় ২ থেকে ২০ সেকেন্ডের মধ্যে দাও।");
+            return;
+        }
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        create.setType("video/mp4");
+        create.addCategory(Intent.CATEGORY_OPENABLE);
+        create.putExtra(Intent.EXTRA_TITLE, "Mythrix_Image_Narration_Slideshow.mp4");
+        startActivityForResult(create, PICK_OUTPUT);
+    }
+
+    private void startExport() {
+        exportButton.setEnabled(false);
+        int seconds = Integer.parseInt(secondsField.getText().toString().trim());
+        long imageDurationMs = seconds * 1000L;
+        long visualDurationMs = imageDurationMs * imageUris.size();
+        status.setText(String.format(Locale.US,
+            "%dটি ছবি দিয়ে প্রায় %.1f মিনিটের visual timeline তৈরি হচ্ছে। narration-এর দৈর্ঘ্যের সঙ্গে মিলিয়ে নাও।",
+            imageUris.size(), visualDurationMs / 60000.0));
+
+        outputFile = new File(getCacheDir(), "mythrix_slideshow_" + System.currentTimeMillis() + ".mp4");
+        try {
+            EditedMediaItemSequence.Builder videoBuilder =
+                new EditedMediaItemSequence.Builder(ImmutableSet.of(C.TRACK_TYPE_VIDEO));
+            for (Uri uri : imageUris) {
+                MediaItem image = new MediaItem.Builder()
+                    .setUri(uri)
+                    .setImageDurationMs(imageDurationMs)
+                    .build();
+                EditedMediaItem edited = new EditedMediaItem.Builder(image)
+                    .setFrameRate(30)
+                    .build();
+                videoBuilder.addItem(edited);
+            }
+
+            MediaItem audio = MediaItem.fromUri(audioUri);
+            EditedMediaItem audioItem = new EditedMediaItem.Builder(audio)
+                .setRemoveVideo(true)
+                .build();
+            EditedMediaItemSequence audioSequence =
+                new EditedMediaItemSequence.Builder(ImmutableSet.of(C.TRACK_TYPE_AUDIO))
+                    .addItem(audioItem)
+                    .build();
+
+            Composition composition = new Composition.Builder(videoBuilder.build(), audioSequence).build();
+            transformer = new Transformer.Builder(this)
+                .setVideoMimeType("video/avc")
+                .setAudioMimeType("audio/mp4a-latm")
+                .addListener(new Transformer.Listener() {
+                    @Override public void onCompleted(Composition done, ExportResult result) {
+                        copyResult();
+                    }
+                    @Override public void onError(Composition failed, ExportResult result, ExportException error) {
+                        runOnUiThread(() -> {
+                            status.setText("MP4 তৈরি হয়নি: " + error.getMessage());
+                            exportButton.setEnabled(true);
+                        });
+                        if (outputFile != null) outputFile.delete();
+                    }
+                })
+                .build();
+            transformer.start(composition, outputFile.getAbsolutePath());
+        } catch (Exception e) {
+            status.setText("রেন্ডার শুরু করা যায়নি: " + e.getMessage());
+            exportButton.setEnabled(true);
+        }
+    }
+
+    private void copyResult() {
+        new Thread(() -> {
+            try (FileInputStream in = new FileInputStream(outputFile);
+                 OutputStream out = getContentResolver().openOutputStream(outputUri, "w")) {
+                if (out == null) throw new Exception("Export ফাইল খোলা যায়নি।");
+                byte[] buffer = new byte[64 * 1024];
+                int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                out.flush();
+                runOnUiThread(() -> {
+                    status.setText("Slideshow MP4 Export সম্পন্ন। ভিডিও চালিয়ে narration ও ছবির timing পরীক্ষা করো।");
+                    exportButton.setEnabled(true);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    status.setText("ফাইল সেভ হয়নি: " + e.getMessage());
+                    exportButton.setEnabled(true);
+                });
+            } finally {
+                if (outputFile != null) outputFile.delete();
+            }
+        }).start();
+    }
+
+    @Override protected void onDestroy() {
+        if (transformer != null) {
+            try { transformer.cancel(); } catch (Exception ignored) {}
+        }
+        super.onDestroy();
+    }
+}
