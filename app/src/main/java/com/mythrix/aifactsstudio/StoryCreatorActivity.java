@@ -218,16 +218,34 @@ public class StoryCreatorActivity extends Activity {
     }
 
     private void generateAiStory() {
-        String prompt = "You are an original fiction writer for Mythrix. Write a complete, engaging and coherent original story using the following user-created blueprint. Preserve the supplied character names and premise. Do not copy existing books, comics, manhwa, films or copyrighted characters. Build a clear opening, escalating conflict, meaningful climax and satisfying ending. Use natural prose in the requested language. Do not claim factual events.\n\n"
-            + latest + "\n\nReturn only the finished original story with a title and clear chapter/scene breaks.";
-        status.setText("AI-তে গল্পের অনুরোধ পাঠানো হচ্ছে... ইন্টারনেট চালু রাখো।");
+        String prompt = "You are Mythrix's continuously improving story editor, narrator and audience-retention writer. "
+            + "Create an original, engaging and coherent story/video narration using the user's blueprint. "
+            + "Preserve supplied character names, relationships, world rules and premise. Never copy existing books, comics, manhwa, films or copyrighted characters. "
+            + "Write in the requested language with natural, human-sounding phrasing: varied sentence lengths, believable dialogue, clear cause and effect, vivid but concise scenes, emotionally believable character choices and smooth transitions. "
+            + "Avoid robotic introductions, repetitive summaries, generic filler, overused dramatic phrases, fake facts and unnatural translated wording. "
+            + "DAILY QUALITY IMPROVEMENT: On every generation, silently review the draft against current professional storytelling principles: a distinctive opening, clarity, pacing, originality, continuity, emotional credibility, useful scene progression and a satisfying payoff. "
+            + "Find weak or repetitive passages and rewrite them before returning the final version. Do not show your hidden analysis or claim that you learned or retrained yourself. Apply the quality rules consistently to this and future generations. "
+            + "AUDIENCE CONNECTION IS REQUIRED IN EVERY VIDEO: write for a real narrator speaking naturally to viewers, not as a book report. "
+            + "Start with a compelling first 10-15 second hook and a direct curiosity question that makes viewers want to continue. "
+            + "At natural story breaks, approximately every 45-60 seconds of spoken narration, include a short, varied viewer-facing line: invite viewers to predict what happens next, notice a clue, choose between two character decisions, or share a theory. "
+            + "Keep these moments relevant to the scene, brief, conversational and non-repetitive; do not interrupt suspense or force a question into every paragraph. "
+            + "Near the ending, include one specific comment question about this video's story or mystery, and a natural closing line that makes viewers feel included. "
+            + "Do not repeatedly ask for likes or subscriptions, do not beg, and do not use generic engagement phrases. "
+            + "For episodic stories, end with a meaningful unresolved question or next-episode curiosity without falsely promising an upload schedule. "
+            + "Keep pacing suitable for spoken video narration, use clear scene/chapter breaks, and make transitions easy for a voice actor or TTS to read. "
+            + "Do not invent factual claims when the topic is presented as nonfiction; distinguish speculation from verified facts. "
+            + "If any essential detail is missing, make a small clearly reasonable creative choice without contradicting the blueprint. "
+            + "\\n\\nUSER BLUEPRINT:\\n" + latest
+            + "\\n\\nReturn only the finished original story/video narration with a title and clear scene breaks. "
+            + "Do not include your quality checklist, private reasoning, or a separate explanation.";
+        status.setText("Gemini গল্পটি লিখছে, নিজে quality-check করছে এবং দর্শকদের সঙ্গে স্বাভাবিক interaction যোগ করছে...");
         new Thread(() -> {
             try {
                 String result = AiProviderClient.generate(this, prompt);
                 runOnUiThread(() -> {
-                    latest = "MYTHRIX • AI GENERATED ORIGINAL STORY\n\n" + result;
+                    latest = "MYTHRIX • AI STORY + AUDIENCE-ENGAGEMENT EDITION\\n\\n" + result;
                     output.setText(latest);
-                    status.setText("AI গল্প তৈরি হয়েছে। পড়ে যাচাই করো; TXT Export দিয়ে সেভ করতে পারো।");
+                    status.setText("গল্প তৈরি ও quality-check সম্পন্ন। Hook, মাঝের viewer interaction এবং শেষের comment question যাচাই করে নাও।");
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> status.setText("AI গল্প তৈরি হয়নি: " + e.getMessage()
