@@ -91,9 +91,37 @@ public class OfflineNarrationTtsService extends Service {
                 finishService();
                 return;
             }
-            int language = tts.setLanguage(Locale.forLanguageTag("hi-IN"));
+            String requestedTag = intent.getStringExtra("locale_tag");
+            if (requestedTag == null || requestedTag.trim().isEmpty()) requestedTag = "hi-IN";
+            Locale requestedLocale = Locale.forLanguageTag(requestedTag);
+            int language = tts.setLanguage(requestedLocale);
             if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
-                sendError("ফোনে Hindi TTS voice install করা নেই।");
+                sendError("নির্বাচিত ভাষার TTS voice এই ফোনে নেই। Android Text-to-Speech settings থেকে voice data install করো।");
+                finishService();
+                return;
+            }
+            android.speech.tts.Voice offlineVoice = null;
+            java.util.Set<android.speech.tts.Voice> voices = tts.getVoices();
+            if (voices != null) {
+                for (android.speech.tts.Voice voice : voices) {
+                    if (voice == null || voice.isNetworkConnectionRequired()) continue;
+                    Locale voiceLocale = voice.getLocale();
+                    if (voiceLocale == null || !voiceLocale.getLanguage().equals(requestedLocale.getLanguage())) continue;
+                    if (offlineVoice == null ||
+                            requestedLocale.getCountry().equalsIgnoreCase(voiceLocale.getCountry())) {
+                        offlineVoice = voice;
+                        if (requestedLocale.getCountry().equalsIgnoreCase(voiceLocale.getCountry())) break;
+                    }
+                }
+            }
+            if (offlineVoice == null) {
+                sendError("এই ভাষার Offline voice পাওয়া যায়নি। ফোনের Text-to-Speech settings-এ গিয়ে offline voice data install করো; network voice ব্যবহার করা হবে না।");
+                finishService();
+                return;
+            }
+            int voiceResult = tts.setVoice(offlineVoice);
+            if (voiceResult == TextToSpeech.ERROR) {
+                sendError("Offline voice চালু করা যায়নি। অন্য installed offline voice বেছে নাও।");
                 finishService();
                 return;
             }
