@@ -49,6 +49,7 @@ public class OneCommandVideoActivity extends Activity {
     private SharedPreferences projectsPrefs;
     private String currentProjectName = "";
     private boolean restoringDraft = false;
+    private boolean aiGenerating = false;
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -428,6 +429,10 @@ public class OneCommandVideoActivity extends Activity {
     }
 
     private void generateWithAi() {
+        if (aiGenerating) {
+            status.setText("আগের AI generation চলছে। একটু অপেক্ষা করো।");
+            return;
+        }
         String command = commandField.getText().toString().trim();
         String source = sourceField.getText().toString().trim();
         String language = languageField.getText().toString().trim();
@@ -448,6 +453,7 @@ public class OneCommandVideoActivity extends Activity {
             return;
         }
 
+        aiGenerating = true;
         String prompt =
             "You are the story analyst, original recap writer, continuity editor and video production planner for Mythrix. " +
             "Create a transformative, concise explanation of the supplied source; do not reproduce long passages, dialogue, or panel text. " +
@@ -474,12 +480,16 @@ public class OneCommandVideoActivity extends Activity {
             try {
                 String result = AiProviderClient.generate(this, prompt);
                 runOnUiThread(() -> {
+                    aiGenerating = false;
                     latestAiOutput = result;
                     aiOutput.setText(result);
                     status.setText("AI generation সম্পন্ন। ফলাফল দেখে যাচাই করে নাও; এখনো MP4 render হয়নি।");
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> status.setText("AI generation ব্যর্থ: " + e.getMessage()));
+                runOnUiThread(() -> {
+                    aiGenerating = false;
+                    status.setText("AI generation ব্যর্থ: " + e.getMessage());
+                });
             }
         }).start();
     }
