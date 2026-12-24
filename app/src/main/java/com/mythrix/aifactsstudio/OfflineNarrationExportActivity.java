@@ -58,6 +58,7 @@ public class OfflineNarrationExportActivity extends Activity {
                 status.setText("TTS তৈরি হচ্ছে... " + percent + "%  (" + done + "/" + total + " অংশ)");
                 updateTiming(percent);
             } else if (OfflineNarrationTtsService.ACTION_DONE.equals(action)) {
+                lastPercent = 100;
                 String path = intent.getStringExtra("file");
                 audioFile = path == null ? null : new File(path);
                 progress.setProgress(100);
@@ -69,6 +70,7 @@ public class OfflineNarrationExportActivity extends Activity {
                     askExport();
                 }
             } else if (OfflineNarrationTtsService.ACTION_ERROR.equals(action)) {
+                lastPercent = 100;
                 status.setText("TTS সমস্যা: " + intent.getStringExtra("message"));
                 timing.setText("তৈরি বন্ধ হয়েছে। স্ক্রিপ্ট/ফোনের Hindi voice পরীক্ষা করো।");
             }
