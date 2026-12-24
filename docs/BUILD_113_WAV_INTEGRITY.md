@@ -3,7 +3,8 @@
 ## Implemented
 - Validate RIFF/WAVE signatures before consuming each synthesized audio part.
 - Reject very small, missing, or empty WAV chunks.
-- Validate that the data chunk size fits within the source file.
+- Validate that the data chunk size fits within the source file and aligns to the WAV sample block size.
+- Add the required RIFF word padding to the completed merged data chunk when its byte count is odd.
 - Reject inconsistent WAV format chunks before concatenating audio.
 - Guard against 32-bit RIFF/data-size overflow when merging long narrations.
 - Validate the final RIFF/WAVE container and expected file length after updating its header.
