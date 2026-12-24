@@ -117,7 +117,7 @@ public class OfflineNarrationExportActivity extends Activity {
         page.addView(script, new LinearLayout.LayoutParams(-1, dp(240)));
 
         fastMode = new CheckBox(this);
-        fastMode.setText("দ্রুত ভয়েস (1.08x) — কিছুটা কম সময়ে অডিও শেষ হতে পারে");
+        fastMode.setText("দ্রুত ভয়েস (1.15x) — স্বাভাবিকের চেয়ে দ্রুত narration");
         fastMode.setTextColor(Color.WHITE);
         fastMode.setChecked(true);
         page.addView(fastMode);
@@ -252,8 +252,8 @@ public class OfflineNarrationExportActivity extends Activity {
         startedAt = System.currentTimeMillis();
         lastPercent = 0;
         progress.setProgress(0);
-        timing.setText("সময় গণনা শুরু হয়েছে...");
-        status.setText("TTS service চালু হচ্ছে...");
+        timing.setText("প্রাথমিক আনুমানিক সময়: " + formatDuration(estimateTotalDuration(text.length())));
+        status.setText("TTS service চালু হচ্ছে... স্ক্রিন বন্ধ করলেও foreground service-এ কাজ চলবে।");
         Intent work = new Intent(this, OfflineNarrationTtsService.class);
         work.setAction(OfflineNarrationTtsService.ACTION_START);
         work.putExtra("script", text);
@@ -266,6 +266,12 @@ public class OfflineNarrationExportActivity extends Activity {
         }
     }
 
+    private long estimateTotalDuration(int characters) {
+        // Approximate local Hindi TTS throughput; actual time depends on the phone's voice engine.
+        double charsPerSecond = fastMode != null && fastMode.isChecked() ? 11.5 : 10.0;
+        return (long)(Math.max(1, characters) / charsPerSecond * 1000.0);
+    }
+
     private void updateTiming(int percent) {
         long elapsed = System.currentTimeMillis() - startedAt;
         String estimate = "সময়: " + formatDuration(elapsed);
@@ -275,7 +281,9 @@ public class OfflineNarrationExportActivity extends Activity {
         } else if (percent >= 100) {
             estimate += " • সম্পন্ন";
         } else {
-            estimate += " • সময় হিসাব করা হচ্ছে...";
+            long totalEstimate = estimateTotalDuration(script == null ? 0 : script.getText().length());
+            long remaining = Math.max(0L, totalEstimate - elapsed);
+            estimate += " • প্রাথমিক অনুমান অনুযায়ী বাকি: " + formatDuration(remaining);
         }
         timing.setText(estimate);
     }
