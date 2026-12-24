@@ -753,7 +753,7 @@ public class OfflineNarrationExportActivity extends Activity {
     private java.util.ArrayList<String> buildAudioLabels(java.util.ArrayList<File> files) {
         java.util.ArrayList<String> labels = new java.util.ArrayList<>();
         for (File file : files) {
-            labels.add(file.getName() + "\\n" +
+            labels.add(file.getName() + "\n" +
                 android.text.format.Formatter.formatShortFileSize(this, file.length()) +
                 " • " + formatClock(readAudioDuration(file)) +
                 " • " + android.text.format.DateFormat.format("dd MMM yyyy, hh:mm a", file.lastModified()));
@@ -933,7 +933,7 @@ public class OfflineNarrationExportActivity extends Activity {
 
     private String buildEstimatedSrt(String text) {
         java.util.ArrayList<String> cues = new java.util.ArrayList<>();
-        String[] sentences = text.replace("\r", "").split("(?<=[.!?।])\\s+|\\n+");
+        String[] sentences = text.replace("\r", "").split("(?<=[.!?।])\\s+|\n+");
         for (String sentence : sentences) {
             String trimmed = sentence.trim();
             if (trimmed.isEmpty()) continue;
