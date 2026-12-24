@@ -22,7 +22,10 @@ import java.util.Locale;
 public class OfflineVideoEditorActivity extends Activity {
     private static final int PICK_INPUT = 201;
     private static final int PICK_OUTPUT = 202;
+    private static final int PICK_MERGE_INPUT = 203;
+    private static final int PICK_MERGE_OUTPUT = 204;
     private Uri inputUri;
+    private final ArrayList<Uri> mergeUris = new ArrayList<>();
     private EditText startField, endField;
     private TextView status;
 
@@ -61,6 +64,17 @@ public class OfflineVideoEditorActivity extends Activity {
         });
         page.addView(choose);
 
+        Button chooseMerge = new Button(this);
+        chooseMerge.setText("একাধিক ক্লিপ নির্বাচন করে Merge");
+        chooseMerge.setOnClickListener(v -> {
+            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            pick.setType("video/*");
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            startActivityForResult(pick, PICK_MERGE_INPUT);
+        });
+        page.addView(chooseMerge);
+
         startField = new EditText(this);
         startField.setSingleLine(true);
         startField.setText("0");
@@ -80,6 +94,11 @@ public class OfflineVideoEditorActivity extends Activity {
         export.setText("কাট করা ভিডিও Export");
         export.setOnClickListener(v -> requestOutput());
         page.addView(export);
+
+        Button merge = new Button(this);
+        merge.setText("নির্বাচিত ক্লিপগুলো Merge করে Export");
+        merge.setOnClickListener(v -> requestMergeOutput());
+        page.addView(merge);
 
         status = new TextView(this);
         status.setText("প্রথমে একটি ভিডিও নির্বাচন করো।");
@@ -123,6 +142,25 @@ public class OfflineVideoEditorActivity extends Activity {
         } else if (requestCode == PICK_OUTPUT) {
             Uri outputUri = data.getData();
             trimVideo(outputUri);
+        } else if (requestCode == PICK_MERGE_INPUT) {
+            mergeUris.clear();
+            if (data.getClipData() != null) {
+                android.content.ClipData clips = data.getClipData();
+                for (int i = 0; i < clips.getItemCount(); i++) {
+                    Uri uri = clips.getItemAt(i).getUri();
+                    mergeUris.add(uri);
+                    try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+                    catch (Exception ignored) {}
+                }
+            } else if (data.getData() != null) {
+                Uri uri = data.getData();
+                mergeUris.add(uri);
+                try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+                catch (Exception ignored) {}
+            }
+            status.setText(mergeUris.size() + "টি ক্লিপ নির্বাচন হয়েছে। অন্তত ২টি ক্লিপ লাগবে।");
+        } else if (requestCode == PICK_MERGE_OUTPUT) {
+            mergeVideos(data.getData());
         }
     }
 
@@ -218,4 +256,150 @@ public class OfflineVideoEditorActivity extends Activity {
             }
         }).start();
     }
+    private void requestMergeOutput() {
+        if (mergeUris.size() < 2) {
+            status.setText("Merge করতে অন্তত ২টি ভিডিও নির্বাচন করো।");
+            return;
+        }
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        create.setType("video/mp4");
+        create.addCategory(Intent.CATEGORY_OPENABLE);
+        create.putExtra(Intent.EXTRA_TITLE, "Mythrix_Merged.mp4");
+        startActivityForResult(create, PICK_MERGE_OUTPUT);
+    }
+
+    private boolean formatsMatch(MediaFormat a, MediaFormat b) {
+        String mimeA = a.getString(MediaFormat.KEY_MIME);
+        String mimeB = b.getString(MediaFormat.KEY_MIME);
+        if (mimeA == null || !mimeA.equals(mimeB)) return false;
+        String[] keys = {MediaFormat.KEY_WIDTH, MediaFormat.KEY_HEIGHT,
+                MediaFormat.KEY_SAMPLE_RATE, MediaFormat.KEY_CHANNEL_COUNT,
+                MediaFormat.KEY_PROFILE, MediaFormat.KEY_LEVEL};
+        for (String key : keys) {
+            if (a.containsKey(key) != b.containsKey(key)) return false;
+            if (a.containsKey(key) && a.getInteger(key) != b.getInteger(key)) return false;
+        }
+        for (int i = 0; i < 4; i++) {
+            String key = "csd-" + i;
+            if (a.containsKey(key) != b.containsKey(key)) return false;
+            if (a.containsKey(key)) {
+                ByteBuffer ba = a.getByteBuffer(key).duplicate();
+                ByteBuffer bb = b.getByteBuffer(key).duplicate();
+                if (!ba.equals(bb)) return false;
+            }
+        }
+        return true;
+    }
+
+    private void mergeVideos(Uri outputUri) {
+        status.setText("ক্লিপগুলো যাচাই ও Merge হচ্ছে... অ্যাপ বন্ধ কোরো না।");
+        new Thread(() -> {
+            File temp = new File(getCacheDir(), "mythrix_merge_" + System.currentTimeMillis() + ".mp4");
+            MediaMuxer muxer = null;
+            boolean muxerStarted = false;
+            ArrayList<MediaFormat> referenceFormats = new ArrayList<>();
+            long offsetUs = 0;
+            int totalWritten = 0;
+            try {
+                for (int clipIndex = 0; clipIndex < mergeUris.size(); clipIndex++) {
+                    MediaExtractor extractor = new MediaExtractor();
+                    try {
+                        extractor.setDataSource(this, mergeUris.get(clipIndex), null);
+                        ArrayList<Integer> sourceTracks = new ArrayList<>();
+                        ArrayList<MediaFormat> clipFormats = new ArrayList<>();
+                        long clipDurationUs = 0;
+                        boolean hasVideo = false;
+                        for (int i = 0; i < extractor.getTrackCount(); i++) {
+                            MediaFormat format = extractor.getTrackFormat(i);
+                            String mime = format.getString(MediaFormat.KEY_MIME);
+                            if (mime == null || (!mime.startsWith("video/") && !mime.startsWith("audio/"))) continue;
+                            if (mime.startsWith("video/")) hasVideo = true;
+                            if (!format.containsKey(MediaFormat.KEY_DURATION)) {
+                                throw new Exception("একটি ক্লিপের duration পড়া যায়নি।");
+                            }
+                            clipDurationUs = Math.max(clipDurationUs, format.getLong(MediaFormat.KEY_DURATION));
+                            sourceTracks.add(i);
+                            clipFormats.add(format);
+                        }
+                        if (clipFormats.isEmpty() || !hasVideo) {
+                            throw new Exception("প্রতিটি ক্লিপে অন্তত একটি ভিডিও ট্র্যাক থাকতে হবে।");
+                        }
+                        if (clipIndex == 0) {
+                            muxer = new MediaMuxer(temp.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                            for (MediaFormat format : clipFormats) muxer.addTrack(format);
+                            MediaFormat videoFormat = null;
+                            for (MediaFormat format : clipFormats) {
+                                if (format.getString(MediaFormat.KEY_MIME).startsWith("video/")) {
+                                    videoFormat = format;
+                                    break;
+                                }
+                            }
+                            if (videoFormat != null && videoFormat.containsKey(MediaFormat.KEY_ROTATION)) {
+                                muxer.setOrientationHint(videoFormat.getInteger(MediaFormat.KEY_ROTATION));
+                            }
+                            referenceFormats.addAll(clipFormats);
+                            muxer.start();
+                            muxerStarted = true;
+                        } else {
+                            if (clipFormats.size() != referenceFormats.size()) {
+                                throw new Exception("ক্লিপগুলোর অডিও/ভিডিও ট্র্যাক সংখ্যা এক নয়। একই সেটিংসে Export করা ক্লিপ ব্যবহার করো।");
+                            }
+                            for (int i = 0; i < clipFormats.size(); i++) {
+                                if (!formatsMatch(referenceFormats.get(i), clipFormats.get(i))) {
+                                    throw new Exception("ক্লিপগুলোর codec বা resolution আলাদা। একই resolution ও codec-এর MP4 ব্যবহার করো।");
+                                }
+                            }
+                        }
+                        for (int track : sourceTracks) extractor.selectTrack(track);
+                        extractor.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+                        ByteBuffer buffer = ByteBuffer.allocate(4 * 1024 * 1024);
+                        android.media.MediaCodec.BufferInfo info = new android.media.MediaCodec.BufferInfo();
+                        while (true) {
+                            int sourceTrack = extractor.getSampleTrackIndex();
+                            if (sourceTrack < 0) break;
+                            long pts = extractor.getSampleTime();
+                            if (pts < 0) break;
+                            int destTrack = sourceTracks.indexOf(sourceTrack);
+                            buffer.clear();
+                            int size = extractor.readSampleData(buffer, 0);
+                            if (size < 0) break;
+                            info.offset = 0;
+                            info.size = size;
+                            info.presentationTimeUs = pts + offsetUs;
+                            info.flags = extractor.getSampleFlags();
+                            muxer.writeSampleData(destTrack, buffer, info);
+                            totalWritten++;
+                            if (!extractor.advance()) break;
+                        }
+                        offsetUs += clipDurationUs;
+                    } finally {
+                        extractor.release();
+                    }
+                }
+                if (totalWritten == 0) throw new Exception("কোনো ভিডিও ডেটা পাওয়া যায়নি।");
+                muxer.stop();
+                muxerStarted = false;
+                muxer.release();
+                muxer = null;
+                try (FileInputStream in = new FileInputStream(temp);
+                     OutputStream out = getContentResolver().openOutputStream(outputUri, "w")) {
+                    if (out == null) throw new Exception("Export ফাইল খোলা যায়নি।");
+                    byte[] bytes = new byte[64 * 1024];
+                    int count;
+                    while ((count = in.read(bytes)) != -1) out.write(bytes, 0, count);
+                    out.flush();
+                }
+                runOnUiThread(() -> status.setText("Merge সম্পন্ন! MP4 ফাইল সেভ হয়েছে।"));
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("Merge হয়নি: " + e.getMessage()));
+            } finally {
+                if (muxer != null) {
+                    try { if (muxerStarted) muxer.stop(); } catch (Exception ignored) {}
+                    try { muxer.release(); } catch (Exception ignored) {}
+                }
+                if (temp.exists()) temp.delete();
+            }
+        }).start();
+    }
+
 }
