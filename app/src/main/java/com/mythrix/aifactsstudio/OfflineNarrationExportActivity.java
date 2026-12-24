@@ -8,6 +8,8 @@ import android.content.IntentFilter;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
@@ -35,6 +37,13 @@ public class OfflineNarrationExportActivity extends Activity {
     private boolean receiverRegistered = false;
     private long startedAt = 0L;
     private int lastPercent = 0;
+    private final Handler clockHandler = new Handler(Looper.getMainLooper());
+    private final Runnable clockTick = new Runnable() {
+        @Override public void run() {
+            if (startedAt > 0L && lastPercent < 100) updateTiming(lastPercent);
+            clockHandler.postDelayed(this, 1000L);
+        }
+    };
 
     private final BroadcastReceiver ttsReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
