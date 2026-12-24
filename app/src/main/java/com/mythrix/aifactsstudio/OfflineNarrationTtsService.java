@@ -325,44 +325,57 @@ public class OfflineNarrationTtsService extends Service {
 
     private void mergeWavFiles(ArrayList<File> files, File output) throws Exception {
         if (files.isEmpty()) throw new Exception("কোনো অডিও অংশ তৈরি হয়নি");
-        RandomAccessFile first = new RandomAccessFile(files.get(0), "r");
-        int dataOffset = findDataOffset(first);
-        byte[] header = new byte[dataOffset];
-        first.seek(0);
-        first.readFully(header);
-        long totalData = 0;
-        FileOutputStream out = new FileOutputStream(output);
-        out.write(header);
-        byte[] buffer = new byte[16384];
-        for (File part : files) {
-            RandomAccessFile input = new RandomAccessFile(part, "r");
-            int offset = findDataOffset(input);
-            input.seek(offset - 4);
-            long dataSize = readUInt32(input);
-            totalData += dataSize;
-            input.seek(offset);
-            long remaining = dataSize;
-            while (remaining > 0) {
-                int count = input.read(buffer, 0, (int)Math.min(buffer.length, remaining));
-                if (count < 0) throw new Exception("WAV অংশ অসম্পূর্ণ");
-                out.write(buffer, 0, count);
-                remaining -= count;
+        long totalData = 0L;
+        int dataOffset;
+        try {
+            try (RandomAccessFile first = new RandomAccessFile(files.get(0), "r")) {
+                dataOffset = findDataOffset(first);
+                byte[] header = new byte[dataOffset];
+                first.seek(0);
+                first.readFully(header);
+                try (FileOutputStream out = new FileOutputStream(output)) {
+                    out.write(header);
+                    byte[] buffer = new byte[16384];
+                    for (File part : files) {
+                        try (RandomAccessFile input = new RandomAccessFile(part, "r")) {
+                            int offset = findDataOffset(input);
+                            input.seek(offset - 4);
+                            long dataSize = readUInt32(input);
+                            totalData += dataSize;
+                            input.seek(offset);
+                            long remaining = dataSize;
+                            while (remaining > 0) {
+                                int count = input.read(buffer, 0, (int)Math.min(buffer.length, remaining));
+                                if (count < 0) throw new Exception("WAV অংশ অসম্পূর্ণ");
+                                out.write(buffer, 0, count);
+                                remaining -= count;
+                            }
+                        }
+                    }
+                    out.flush();
+                }
             }
-            input.close();
+            try (RandomAccessFile merged = new RandomAccessFile(output, "rw")) {
+                merged.seek(4);
+                writeUInt32(merged, output.length() - 8);
+                merged.seek(dataOffset - 4);
+                writeUInt32(merged, totalData);
+            }
+        } catch (Exception e) {
+            if (output.exists()) output.delete();
+            throw e;
         }
-        out.flush();
-        out.close();
-        first.close();
-        RandomAccessFile merged = new RandomAccessFile(output, "rw");
-        merged.seek(4);
-        writeUInt32(merged, output.length() - 8);
-        merged.seek(dataOffset - 4);
-        writeUInt32(merged, totalData);
-        merged.close();
         for (File part : files) if (part.exists()) part.delete();
     }
 
     @Override public void onDestroy() {
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if ("running".equals(prefs.getString("state", "idle"))) {
+            sendError("TTS service অপ্রত্যাশিতভাবে বন্ধ হয়েছে। আবার TTS শুরু করো।");
+            for (File file : partFiles) {
+                if (file != null && file.exists()) file.delete();
+            }
+        }
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         wakeLock = null;
         if (tts != null) {
