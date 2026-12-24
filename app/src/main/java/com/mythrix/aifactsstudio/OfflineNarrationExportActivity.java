@@ -845,6 +845,12 @@ public class OfflineNarrationExportActivity extends Activity {
         sortChoice.setAdapter(sortAdapter);
         content.addView(sortChoice, new LinearLayout.LayoutParams(-1, dp(48)));
 
+        TextView storageSummary = new TextView(this);
+        storageSummary.setTextColor(Color.WHITE);
+        storageSummary.setPadding(0, dp(8), 0, dp(8));
+        storageSummary.setText(buildAudioStorageSummary(files));
+        content.addView(storageSummary);
+
         TextView libraryHint = new TextView(this);
         libraryHint.setText("Export-এর জন্য ট্যাপ করে একাধিক ফাইল নির্বাচন করো। Play / Rename / Delete-এর জন্য ফাইলে লং-প্রেস করো।");
         libraryHint.setTextColor(Color.LTGRAY);
@@ -891,6 +897,7 @@ public class OfflineNarrationExportActivity extends Activity {
             adapter.addAll(buildAudioLabels(filteredFiles));
             adapter.notifyDataSetChanged();
             list.clearChoices();
+            storageSummary.setText(buildAudioStorageSummary(allFiles.toArray(new File[0])));
         };
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
@@ -1122,6 +1129,24 @@ public class OfflineNarrationExportActivity extends Activity {
                 " • " + android.text.format.DateFormat.format("dd MMM yyyy, hh:mm a", file.lastModified()));
         }
         return labels;
+    }
+
+    private String buildAudioStorageSummary(File[] files) {
+        long totalBytes = 0L;
+        int validCount = 0;
+        if (files != null) {
+            for (File file : files) {
+                if (file != null && file.isFile() && file.getName().toLowerCase(Locale.ROOT).endsWith(".wav")) {
+                    totalBytes += Math.max(0L, file.length());
+                    validCount++;
+                }
+            }
+        }
+        long freeBytes = getFilesDir().getUsableSpace();
+        return "লাইব্রেরি: " + validCount + "টি WAV • মোট " +
+            android.text.format.Formatter.formatShortFileSize(this, totalBytes) +
+            "\\nঅ্যাপের Private Storage-এ খালি: " +
+            android.text.format.Formatter.formatShortFileSize(this, freeBytes);
     }
 
     private long readAudioDuration(File file) {
