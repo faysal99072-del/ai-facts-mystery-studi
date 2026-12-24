@@ -49,6 +49,9 @@ public class OfflineNarrationExportActivity extends Activity {
     private SeekBar pitchControl;
     private TextView pitchValue;
     private TextToSpeech previewTts;
+    private TextToSpeech voiceListTts;
+    private Spinner offlineVoiceChoice;
+    private final java.util.ArrayList<Voice> installedOfflineVoices = new java.util.ArrayList<>();
     private Button exportAudioButton;
     private File audioFile;
     private final java.util.ArrayList<File> batchExportQueue = new java.util.ArrayList<>();
@@ -195,10 +198,24 @@ public class OfflineNarrationExportActivity extends Activity {
         languageChoice.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
                 voicePrefs.edit().putInt("languageIndex", position).apply();
+                loadInstalledOfflineVoices();
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
         });
         page.addView(languageChoice);
+
+        TextView installedVoiceLabel = new TextView(this);
+        installedVoiceLabel.setText("এই ফোনে ইনস্টল করা Offline Voice");
+        installedVoiceLabel.setTextColor(Color.rgb(255, 190, 70));
+        installedVoiceLabel.setPadding(0, dp(10), 0, dp(5));
+        page.addView(installedVoiceLabel);
+        offlineVoiceChoice = new Spinner(this);
+        ArrayAdapter<String> initialVoiceAdapter = new ArrayAdapter<>(this,
+            android.R.layout.simple_spinner_item, new String[] {"Offline voice খোঁজা হচ্ছে..."});
+        initialVoiceAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        offlineVoiceChoice.setAdapter(initialVoiceAdapter);
+        page.addView(offlineVoiceChoice);
+        loadInstalledOfflineVoices();
 
         TextView offlineNote = new TextView(this);
         offlineNote.setText("শুধু ফোনে ইনস্টল করা Offline voice ব্যবহার হবে। নির্বাচিত ভাষার Offline voice না থাকলে কাজ বন্ধ হবে; কোনো cloud voice চালু হবে না।");
@@ -486,6 +503,10 @@ public class OfflineNarrationExportActivity extends Activity {
         int selectedLanguage = languageChoice == null ? 0 : languageChoice.getSelectedItemPosition();
         String localeTag = selectedLanguage == 1 ? "en-US" : (selectedLanguage == 2 ? "bn-BD" : "hi-IN");
         work.putExtra("locale_tag", localeTag);
+        String selectedVoiceName = offlineVoiceChoice != null && offlineVoiceChoice.getSelectedItemPosition() >= 0
+            && offlineVoiceChoice.getSelectedItemPosition() < installedOfflineVoices.size()
+            ? installedOfflineVoices.get(offlineVoiceChoice.getSelectedItemPosition()).getName() : "";
+        work.putExtra("voice_name", selectedVoiceName);
         float selectedPitch = pitchControl == null ? 1.0f : 0.70f + pitchControl.getProgress() / 100.0f;
         work.putExtra("pitch", selectedPitch);
         try {
@@ -494,6 +515,68 @@ public class OfflineNarrationExportActivity extends Activity {
         } catch (Exception e) {
             status.setText("TTS শুরু করা যায়নি: " + e.getMessage());
         }
+    }
+
+    private void loadInstalledOfflineVoices() {
+        if (offlineVoiceChoice == null || isFinishing()) return;
+        if (voiceListTts != null) {
+            try { voiceListTts.stop(); voiceListTts.shutdown(); } catch (Exception ignored) { }
+            voiceListTts = null;
+        }
+        installedOfflineVoices.clear();
+        int selected = languageChoice == null ? 0 : languageChoice.getSelectedItemPosition();
+        final Locale requested = Locale.forLanguageTag(selected == 1 ? "en-US" : (selected == 2 ? "bn-BD" : "hi-IN"));
+        ArrayAdapter<String> loading = new ArrayAdapter<>(this,
+            android.R.layout.simple_spinner_item, new String[] {"Installed Offline voice পরীক্ষা হচ্ছে..."});
+        loading.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        offlineVoiceChoice.setAdapter(loading);
+        voiceListTts = new TextToSpeech(this, result -> {
+            if (isFinishing() || offlineVoiceChoice == null || voiceListTts == null) return;
+            java.util.ArrayList<String> labels = new java.util.ArrayList<>();
+            if (result == TextToSpeech.SUCCESS) {
+                java.util.Set<Voice> voices = voiceListTts.getVoices();
+                if (voices != null) {
+                    for (Voice voice : voices) {
+                        if (voice == null || voice.getLocale() == null || voice.isNetworkConnectionRequired()) continue;
+                        if (!requested.getLanguage().equals(voice.getLocale().getLanguage())) continue;
+                        installedOfflineVoices.add(voice);
+                    }
+                }
+                java.util.Collections.sort(installedOfflineVoices, (x, y) ->
+                    x.getName().compareToIgnoreCase(y.getName()));
+                for (Voice voice : installedOfflineVoices) {
+                    labels.add(voice.getName() + "  •  " + voice.getLocale().toLanguageTag()
+                        + "  •  Quality " + voice.getQuality());
+                }
+            }
+            if (labels.isEmpty()) labels.add("এই ভাষার কোনো Offline voice ইনস্টল নেই");
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(OfflineNarrationExportActivity.this,
+                android.R.layout.simple_spinner_item, labels);
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            offlineVoiceChoice.setAdapter(adapter);
+            android.content.SharedPreferences prefs = getSharedPreferences("mythrix_tts_voice", MODE_PRIVATE);
+            String savedName = prefs.getString("voiceName_" + requested.getLanguage(), "");
+            for (int i = 0; i < installedOfflineVoices.size(); i++) {
+                if (installedOfflineVoices.get(i).getName().equals(savedName)) {
+                    offlineVoiceChoice.setSelection(i);
+                    break;
+                }
+            }
+            offlineVoiceChoice.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                    if (position >= 0 && position < installedOfflineVoices.size()) {
+                        prefs.edit().putString("voiceName_" + requested.getLanguage(),
+                            installedOfflineVoices.get(position).getName()).apply();
+                    }
+                }
+                @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+            });
+            if (installedOfflineVoices.isEmpty()) {
+                status.setText("এই ভাষার Offline voice নেই। Android Voice Data Settings থেকে voice data install করো।");
+            } else {
+                status.setText("এই ফোনে " + installedOfflineVoices.size() + "টি Offline voice পাওয়া গেছে। পছন্দের voice নির্বাচন করো।");
+            }
+        });
     }
 
     private void inspectOfflineVoices() {
@@ -597,6 +680,10 @@ public class OfflineNarrationExportActivity extends Activity {
         if (previewTts != null) {
             try { previewTts.stop(); previewTts.shutdown(); } catch (Exception ignored) { }
             previewTts = null;
+        }
+        if (voiceListTts != null) {
+            try { voiceListTts.stop(); voiceListTts.shutdown(); } catch (Exception ignored) { }
+            voiceListTts = null;
         }
         super.onDestroy();
     }
