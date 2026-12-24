@@ -2,6 +2,9 @@ package com.mythrix.aifactsstudio;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.content.ClipboardManager;
 import android.content.ClipData;
 import android.graphics.Color;
@@ -28,6 +31,8 @@ public class OneCommandVideoActivity extends Activity {
     private String latestBrief = "";
     private String latestScenePlan = "";
     private String latestPromptPack = "";
+    private SharedPreferences draftPrefs;
+    private boolean restoringDraft = false;
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -120,6 +125,14 @@ public class OneCommandVideoActivity extends Activity {
         status.setTextColor(Color.WHITE);
         status.setPadding(0, dp(14), 0, dp(10));
         page.addView(status);
+
+        draftPrefs = getSharedPreferences("mythrix_one_command_draft", MODE_PRIVATE);
+        restoreProjectDraft();
+        attachProjectAutosave(commandField, "command");
+        attachProjectAutosave(sourceField, "source");
+        attachProjectAutosave(durationField, "duration");
+        attachProjectAutosave(languageField, "language");
+
         setContentView(scroll);
     }
 
@@ -148,6 +161,43 @@ public class OneCommandVideoActivity extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.setMargins(0, dp(5), 0, dp(10));
         return p;
+    }
+
+
+    private void restoreProjectDraft() {
+        restoringDraft = true;
+        commandField.setText(draftPrefs.getString("command", ""));
+        sourceField.setText(draftPrefs.getString("source", ""));
+        durationField.setText(draftPrefs.getString("duration", "6"));
+        languageField.setText(draftPrefs.getString("language", "Roman Hindi"));
+        restoringDraft = false;
+        if (!sourceField.getText().toString().trim().isEmpty()) {
+            status.setText("আগের One-Command প্রজেক্ট ড্রাফট ফিরে এসেছে।");
+        }
+    }
+
+    private void attachProjectAutosave(EditText field, String key) {
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (!restoringDraft && draftPrefs != null) {
+                    draftPrefs.edit().putString(key, s.toString()).apply();
+                }
+            }
+            @Override public void afterTextChanged(Editable s) { }
+        });
+    }
+
+    @Override protected void onPause() {
+        if (draftPrefs != null && commandField != null) {
+            draftPrefs.edit()
+                .putString("command", commandField.getText().toString())
+                .putString("source", sourceField.getText().toString())
+                .putString("duration", durationField.getText().toString())
+                .putString("language", languageField.getText().toString())
+                .apply();
+        }
+        super.onPause();
     }
 
     private void prepareBrief() {
