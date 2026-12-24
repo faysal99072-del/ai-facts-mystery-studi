@@ -15,16 +15,24 @@ public final class AiProviderClient {
     private AiProviderClient() {}
 
     public static String generate(Context context, String prompt) throws Exception {
+        return generateInternal(context, prompt, false);
+    }
+
+    public static String generateWithGoogleSearch(Context context, String prompt) throws Exception {
+        return generateInternal(context, prompt, true);
+    }
+
+    private static String generateInternal(Context context, String prompt, boolean useGoogleSearch) throws Exception {
         SharedPreferences prefs = context.getSharedPreferences("mythrix_ai_settings", Context.MODE_PRIVATE);
         String model = prefs.getString("gemini_model", "gemini-3.5-flash-lite");
         String apiKey = SecretStore.get(context, "gemini_key");
         if (apiKey.trim().isEmpty()) {
             throw new Exception("AI Settings-এ Gemini API Key যোগ করো।");
         }
-        return callGemini(apiKey, model, prompt);
+        return callGemini(apiKey, model, prompt, useGoogleSearch);
     }
 
-    private static String callGemini(String key, String model, String prompt) throws Exception {
+    private static String callGemini(String key, String model, String prompt, boolean useGoogleSearch) throws Exception {
         String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
                 + model + ":generateContent";
         JSONObject part = new JSONObject().put("text", prompt);
@@ -33,6 +41,9 @@ public final class AiProviderClient {
         JSONObject generation = new JSONObject().put("temperature", 0.7)
                 .put("maxOutputTokens", 8192);
         body.put("generationConfig", generation);
+        if (useGoogleSearch) {
+            body.put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())));
+        }
         JSONObject result = post(endpoint, body.toString(), "x-goog-api-key", key);
         JSONArray candidates = result.optJSONArray("candidates");
         if (candidates == null || candidates.length() == 0) {
