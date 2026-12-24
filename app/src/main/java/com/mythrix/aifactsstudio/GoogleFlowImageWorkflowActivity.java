@@ -150,7 +150,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         importImages.setOnClickListener(v -> chooseImages());
         page.addView(importImages, params());
 
-        Button editor = button("Imported Images → Offline Slideshow Editor");
+        Button editor = button("Imported Images + Story → Offline TTS / Video Workspace");
         editor.setOnClickListener(v -> openEditor());
         page.addView(editor, params());
 
