@@ -23,6 +23,9 @@ import java.util.Locale;
 public class OfflineNarrationTtsService extends Service {
     public static final String ACTION_START = "com.mythrix.aifactsstudio.TTS_START";
     public static final String ACTION_CANCEL = "com.mythrix.aifactsstudio.TTS_CANCEL";
+    public static final String ACTION_PAUSE = "com.mythrix.aifactsstudio.TTS_PAUSE";
+    public static final String ACTION_RESUME = "com.mythrix.aifactsstudio.TTS_RESUME";
+    public static final String ACTION_STATE = "com.mythrix.aifactsstudio.TTS_STATE";
     public static final String ACTION_PROGRESS = "com.mythrix.aifactsstudio.TTS_PROGRESS";
     public static final String ACTION_DONE = "com.mythrix.aifactsstudio.TTS_DONE";
     public static final String ACTION_ERROR = "com.mythrix.aifactsstudio.TTS_ERROR";
@@ -39,6 +42,9 @@ public class OfflineNarrationTtsService extends Service {
     private long completedChars = 0L;
     private boolean cancelled = false;
     private boolean initialized = false;
+    private boolean pauseRequested = false;
+    private boolean paused = false;
+    private boolean synthesisInFlight = false;
     private float speechRate = 1.08f;
     private float speechPitch = 1.0f;
     private File outputFile;
@@ -50,6 +56,8 @@ public class OfflineNarrationTtsService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_PAUSE.equals(intent.getAction())) { pauseWork(); return START_NOT_STICKY; }
+        if (intent != null && ACTION_RESUME.equals(intent.getAction())) { resumeWork(); return START_NOT_STICKY; }
         if (intent != null && ACTION_CANCEL.equals(intent.getAction())) {
             cancelWork();
             return START_NOT_STICKY;
@@ -68,6 +76,9 @@ public class OfflineNarrationTtsService extends Service {
         speechRate = intent.getBooleanExtra("fast", true) ? 1.15f : 1.0f;
         speechPitch = Math.max(0.70f, Math.min(1.30f, intent.getFloatExtra("pitch", 1.0f)));
         cancelled = false;
+        paused = false;
+        pauseRequested = false;
+        synthesisInFlight = false;
         current = 0;
         totalChars = 0L;
         completedChars = 0L;
@@ -134,12 +145,22 @@ public class OfflineNarrationTtsService extends Service {
                 @Override public void onStart(String utteranceId) { }
                 @Override public void onDone(String utteranceId) {
                     if (cancelled) return;
+                    synthesisInFlight = false;
                     if (current < chunks.size()) completedChars += chunks.get(current).length();
                     current++;
                     broadcastProgress();
+                    if (pauseRequested) {
+                        paused = true;
+                        pauseRequested = false;
+                        savePausedState();
+                        updateNotification("TTS বিরতিতে আছে", getPercent());
+                        sendState("paused", "বর্তমান অংশ শেষ। TTS বিরতিতে আছে।");
+                        return;
+                    }
                     synthesizeNext();
                 }
                 @Override public void onError(String utteranceId) {
+                    synthesisInFlight = false;
                     if (!cancelled) {
                         sendError("একটি অংশের ভয়েস তৈরি হয়নি। ফোনের TTS voice বা storage পরীক্ষা করো।");
                         finishService();
@@ -186,7 +207,7 @@ public class OfflineNarrationTtsService extends Service {
     }
 
     private void synthesizeNext() {
-        if (cancelled) return;
+        if (cancelled || paused) return;
         if (current >= chunks.size()) {
             try {
                 File narrationDir = new File(getFilesDir(), "narration");
@@ -213,14 +234,59 @@ public class OfflineNarrationTtsService extends Service {
         }
         File part = new File(getCacheDir(), "mythrix_tts_part_" + current + "_" + System.currentTimeMillis() + ".wav");
         partFiles.add(part);
+        synthesisInFlight = true;
         int result = tts.synthesizeToFile(chunks.get(current), null, part, "MYTHRIX_PART_" + current);
         if (result == TextToSpeech.ERROR) {
+            synthesisInFlight = false;
             sendError("TTS অংশ " + (current + 1) + " শুরু করা যায়নি।");
             finishService();
         } else {
             updateNotification("TTS তৈরি হচ্ছে: " + (current + 1) + "/" + chunks.size(), getPercent());
             broadcastProgress();
         }
+    }
+
+    private void pauseWork() {
+        if (tts == null || cancelled || paused) return;
+        if (synthesisInFlight) {
+            pauseRequested = true;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString("message", "বর্তমান অংশ শেষ হলে TTS বিরতি নেবে।").apply();
+            sendState("pause_pending", "বর্তমান অংশ শেষ হলে TTS বিরতি নেবে।");
+        } else {
+            paused = true;
+            savePausedState();
+            updateNotification("TTS বিরতিতে আছে", getPercent());
+            sendState("paused", "TTS বিরতিতে আছে। Resume চাপলে আবার শুরু হবে।");
+        }
+    }
+
+    private void resumeWork() {
+        if (tts == null || cancelled || !paused) return;
+        paused = false;
+        pauseRequested = false;
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString("state", "running").putString("message", "TTS আবার শুরু হয়েছে।").apply();
+        sendState("running", "TTS আবার শুরু হয়েছে।");
+        synthesizeNext();
+    }
+
+    private void savePausedState() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString("state", "paused").putInt("percent", getPercent())
+            .putInt("done", current).putInt("total", chunks.size())
+            .putString("message", "TTS বিরতিতে আছে।").apply();
+    }
+
+    private void sendState(String state, String message) {
+        Intent update = new Intent(ACTION_STATE);
+        update.setPackage(getPackageName());
+        update.putExtra("state", state);
+        update.putExtra("message", message);
+        update.putExtra("percent", getPercent());
+        update.putExtra("done", current);
+        update.putExtra("total", chunks.size());
+        sendBroadcast(update);
     }
 
     private int getPercent() {
