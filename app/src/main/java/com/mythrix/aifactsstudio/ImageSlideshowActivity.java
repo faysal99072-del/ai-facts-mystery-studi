@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.media.MediaMetadataRetriever;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
@@ -185,11 +186,20 @@ public class ImageSlideshowActivity extends Activity {
     private void startExport() {
         exportButton.setEnabled(false);
         int seconds = Integer.parseInt(secondsField.getText().toString().trim());
-        long imageDurationMs = seconds * 1000L;
+        long requestedImageDurationMs = seconds * 1000L;
+        long audioDurationMs = readAudioDurationMs();
+        if (audioDurationMs <= 0) {
+            status.setText("অডিওর দৈর্ঘ্য পড়া যায়নি। অন্য MP3/WAV ফাইল নির্বাচন করে আবার চেষ্টা করো।");
+            exportButton.setEnabled(true);
+            return;
+        }
+        // Stretch image holds when necessary so the visual track covers the full narration.
+        long imageDurationMs = Math.max(requestedImageDurationMs,
+            (audioDurationMs + imageUris.size() - 1) / imageUris.size());
         long visualDurationMs = imageDurationMs * imageUris.size();
         status.setText(String.format(Locale.US,
-            "%dটি ছবি দিয়ে প্রায় %.1f মিনিটের visual timeline তৈরি হচ্ছে। narration-এর দৈর্ঘ্যের সঙ্গে মিলিয়ে নাও।",
-            imageUris.size(), visualDurationMs / 60000.0));
+            "%dটি ছবি • narration %.1f মিনিট • প্রতি ছবির সময় %.1f সেকেন্ড। অডিও শেষ হওয়া পর্যন্ত ছবি থাকবে।",
+            imageUris.size(), audioDurationMs / 60000.0, imageDurationMs / 1000.0));
 
         outputFile = new File(getCacheDir(), "mythrix_slideshow_" + System.currentTimeMillis() + ".mp4");
         try {
@@ -236,6 +246,19 @@ public class ImageSlideshowActivity extends Activity {
         } catch (Exception e) {
             status.setText("রেন্ডার শুরু করা যায়নি: " + e.getMessage());
             exportButton.setEnabled(true);
+        }
+    }
+
+    private long readAudioDurationMs() {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(this, audioUri);
+            String duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return duration == null ? -1L : Long.parseLong(duration);
+        } catch (Exception e) {
+            return -1L;
+        } finally {
+            try { retriever.release(); } catch (Exception ignored) {}
         }
     }
 
