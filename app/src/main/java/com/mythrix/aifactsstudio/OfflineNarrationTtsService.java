@@ -25,6 +25,7 @@ public class OfflineNarrationTtsService extends Service {
     public static final String ACTION_PROGRESS = "com.mythrix.aifactsstudio.TTS_PROGRESS";
     public static final String ACTION_DONE = "com.mythrix.aifactsstudio.TTS_DONE";
     public static final String ACTION_ERROR = "com.mythrix.aifactsstudio.TTS_ERROR";
+    public static final String ACTION_CANCELLED = "com.mythrix.aifactsstudio.TTS_CANCELLED";
     private static final String CHANNEL_ID = "mythrix_tts_channel";
     private static final int NOTIFICATION_ID = 7401;
     static final String PREFS = "mythrix_tts_state";
@@ -162,15 +163,15 @@ public class OfflineNarrationTtsService extends Service {
                 }
                 outputFile = new File(narrationDir, "mythrix_narration_" + System.currentTimeMillis() + ".wav");
                 mergeWavFiles(partFiles, outputFile);
-                Intent done = new Intent(ACTION_DONE);
-                done.setPackage(getPackageName());
-                done.putExtra("file", outputFile.getAbsolutePath());
-                sendBroadcast(done);
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putString("state", "completed").putInt("percent", 100)
                     .putInt("done", chunks.size()).putInt("total", chunks.size())
                     .putString("outputFile", outputFile.getAbsolutePath())
-                    .putString("message", "TTS তৈরি সম্পন্ন").apply();
+                    .putString("message", "TTS তৈরি সম্পন্ন").commit();
+                Intent done = new Intent(ACTION_DONE);
+                done.setPackage(getPackageName());
+                done.putExtra("file", outputFile.getAbsolutePath());
+                sendBroadcast(done);
                 showFinishedNotification();
             } catch (Exception e) {
                 sendError("WAV ফাইল একত্র করা যায়নি: " + e.getMessage());
@@ -279,8 +280,13 @@ public class OfflineNarrationTtsService extends Service {
         for (File file : partFiles) {
             if (file != null && file.exists()) file.delete();
         }
-        sendError("ব্যবহারকারী TTS বন্ধ করেছেন।");
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("state", "cancelled").apply();
+        String message = "ব্যবহারকারী TTS বন্ধ করেছেন।";
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString("state", "cancelled").putString("message", message).apply();
+        Intent cancelledIntent = new Intent(ACTION_CANCELLED);
+        cancelledIntent.setPackage(getPackageName());
+        cancelledIntent.putExtra("message", message);
+        sendBroadcast(cancelledIntent);
         finishService();
     }
 
