@@ -64,7 +64,7 @@ public class OfflineNarrationTtsService extends Service {
         }
         if (intent == null || !ACTION_START.equals(intent.getAction())) return START_NOT_STICKY;
         if (tts != null) {
-            sendError("আগের TTS কাজটি এখনো চলছে। আগে সেটি শেষ বা বন্ধ করো।");
+            sendTransientError("আগের TTS কাজটি এখনো চলছে। আগে সেটি শেষ বা বন্ধ করো।");
             return START_NOT_STICKY;
         }
         String script = intent.getStringExtra("script");
@@ -363,7 +363,22 @@ public class OfflineNarrationTtsService extends Service {
         if (manager != null) manager.notify(NOTIFICATION_ID + 1, builder.build());
     }
 
+    private void sendTransientError(String message) {
+        Intent error = new Intent(ACTION_ERROR);
+        error.setPackage(getPackageName());
+        error.putExtra("message", message);
+        sendBroadcast(error);
+    }
+
+    private void cleanupPartFiles() {
+        for (File file : partFiles) {
+            if (file != null && file.exists()) file.delete();
+        }
+        partFiles.clear();
+    }
+
     private void sendError(String message) {
+        cleanupPartFiles();
         Intent error = new Intent(ACTION_ERROR);
         error.setPackage(getPackageName());
         error.putExtra("message", message);
