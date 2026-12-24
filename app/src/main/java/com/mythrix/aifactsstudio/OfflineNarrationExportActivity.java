@@ -117,13 +117,13 @@ public class OfflineNarrationExportActivity extends Activity {
         page.addView(script, new LinearLayout.LayoutParams(-1, dp(240)));
 
         fastMode = new CheckBox(this);
-        fastMode.setText("দ্রুত তৈরি (ভয়েস স্পিড 1.08x)");
+        fastMode.setText("দ্রুত ভয়েস (1.08x) — কিছুটা কম সময়ে অডিও শেষ হতে পারে");
         fastMode.setTextColor(Color.WHITE);
         fastMode.setChecked(true);
         page.addView(fastMode);
 
         Button create = new Button(this);
-        create.setText("দ্রুত TTS তৈরি শুরু করো");
+        create.setText("TTS তৈরি শুরু করো");
         create.setAllCaps(false);
         create.setOnClickListener(v -> createAudio());
         page.addView(create);
