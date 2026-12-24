@@ -273,10 +273,10 @@ public class OfflineNarrationTtsService extends Service {
     }
 
     private void writeUInt32(RandomAccessFile file, long value) throws Exception {
-        file.write(value & 255);
-        file.write((value >> 8) & 255);
-        file.write((value >> 16) & 255);
-        file.write((value >> 24) & 255);
+        file.write((int)(value & 255));
+        file.write((int)((value >> 8) & 255));
+        file.write((int)((value >> 16) & 255));
+        file.write((int)((value >> 24) & 255));
     }
 
     private void mergeWavFiles(ArrayList<File> files, File output) throws Exception {
