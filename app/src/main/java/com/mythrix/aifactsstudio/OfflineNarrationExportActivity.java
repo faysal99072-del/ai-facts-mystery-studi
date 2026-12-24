@@ -274,6 +274,12 @@ public class OfflineNarrationExportActivity extends Activity {
         preview.setOnClickListener(v -> previewVoice());
         page.addView(preview);
 
+        Button scriptCheck = new Button(this);
+        scriptCheck.setText("Narration Script যাচাই");
+        scriptCheck.setAllCaps(false);
+        scriptCheck.setOnClickListener(v -> checkScriptCompatibility());
+        page.addView(scriptCheck);
+
         Button voiceCheck = new Button(this);
         voiceCheck.setText("ফোনের Installed Offline Voice দেখো");
         voiceCheck.setAllCaps(false);
@@ -505,19 +511,57 @@ public class OfflineNarrationExportActivity extends Activity {
             status.setText("আগে narration script দাও।");
             return;
         }
-        int selectedLanguage = languageChoice == null ? 0 : languageChoice.getSelectedItemPosition();
-        if (selectedLanguage == 0 && containsLatinLetters(text) && !containsDevanagari(text)) {
+        String warning = getScriptCompatibilityWarning(text);
+        if (warning != null) {
             new android.app.AlertDialog.Builder(this)
-                .setTitle("Roman Hindi স্ক্রিপ্ট শনাক্ত হয়েছে")
-                .setMessage("তোমার লেখাটি English অক্ষরে (Roman Hindi)। ফোনের Hindi Offline TTS সাধারণত Devanagari (हिन्दी) লেখায় বেশি নির্ভুল উচ্চারণ করে। অ্যাপ এখনো Roman Hindi-কে স্বয়ংক্রিয়ভাবে Devanagari-তে বদলায় না। ভালো ফলের জন্য স্ক্রিপ্ট Devanagari-তে বদলে আবার চেষ্টা করো।")
+                .setTitle("স্ক্রিপ্ট যাচাই")
+                .setMessage(warning + "\n\nচাইলে স্ক্রিপ্ট সম্পাদনা করো, অথবা বর্তমান লেখাই TTS-এ পাঠাও।")
                 .setNegativeButton("স্ক্রিপ্ট সম্পাদনা", (dialog, which) -> {
-                    status.setText("Hindi voice-এর জন্য Devanagari (हिन्दी) স্ক্রিপ্ট ব্যবহার করো।");
+                    status.setText("নির্বাচিত ভাষার উপযুক্ত লিপি ব্যবহার করলে উচ্চারণ ভালো হতে পারে।");
                 })
                 .setPositiveButton("তবুও চালাও", (dialog, which) -> startTtsJob(text))
                 .show();
             return;
         }
         startTtsJob(text);
+    }
+
+    private String getScriptCompatibilityWarning(String value) {
+        int selected = languageChoice == null ? 0 : languageChoice.getSelectedItemPosition();
+        boolean latin = containsLatinLetters(value);
+        boolean devanagari = containsScript(value, Character.UnicodeScript.DEVANAGARI);
+        boolean bengali = containsScript(value, Character.UnicodeScript.BENGALI);
+        if (selected == 0 && !devanagari && latin) {
+            return "Hindi narration-এ Roman Hindi (English অক্ষর) পাওয়া গেছে। Hindi Offline voice সাধারণত Devanagari (हिन्दी) লেখায় ভালো কাজ করে। স্বয়ংক্রিয় transliteration এখনো নেই।";
+        }
+        if (selected == 2 && !bengali && latin) {
+            return "Bengali narration-এ Latin অক্ষর পাওয়া গেছে। বাংলা Offline voice সাধারণত বাংলা লিপিতে ভালো উচ্চারণ দেয়। Roman Bangla স্বয়ংক্রিয়ভাবে রূপান্তর করা হয় না।";
+        }
+        if (selected == 1 && (devanagari || bengali)) {
+            return "English voice-এর স্ক্রিপ্টে Hindi বা Bengali অক্ষর পাওয়া গেছে। English narration-এর অংশগুলো Latin অক্ষরে আছে কি না যাচাই করো।";
+        }
+        return null;
+    }
+
+    private boolean containsScript(String value, Character.UnicodeScript expected) {
+        for (int i = 0; i < value.length();) {
+            int codePoint = value.codePointAt(i);
+            if (Character.UnicodeScript.of(codePoint) == expected) return true;
+            i += Character.charCount(codePoint);
+        }
+        return false;
+    }
+
+    private void checkScriptCompatibility() {
+        String value = script == null ? "" : script.getText().toString().trim();
+        if (value.isEmpty()) {
+            status.setText("আগে narration script দাও।");
+            return;
+        }
+        String warning = getScriptCompatibilityWarning(value);
+        status.setText(warning == null
+            ? "স্ক্রিপ্ট নির্বাচিত ভাষার সঙ্গে সামঞ্জস্যপূর্ণ বলে মনে হচ্ছে। TTS উচ্চারণ voice ও শব্দের ওপরও নির্ভর করে।"
+            : warning);
     }
 
     private boolean containsDevanagari(String value) {
