@@ -101,6 +101,11 @@ public class MainActivity extends Activity {
             narrationExport.putExtra("mythrix_narration", narrationText.getText().toString());
             startActivity(narrationExport);
         });
+
+        addButton("ADD NARRATION TO VIDEO • MP4 EXPORT", v -> {
+            Intent render = new Intent(this, NarrationVideoExportActivity.class);
+            startActivity(render);
+        });
         addButton("STOP VOICE", v -> { if (tts != null) tts.stop(); });
         addButton("SAVE NARRATION", v -> saveFile());
 
