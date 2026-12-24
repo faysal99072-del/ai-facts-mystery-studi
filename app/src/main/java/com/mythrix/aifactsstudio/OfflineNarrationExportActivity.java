@@ -138,12 +138,12 @@ public class OfflineNarrationExportActivity extends Activity {
 
     private String buildEstimatedSrt(String text) {
         java.util.ArrayList<String> cues = new java.util.ArrayList<>();
-        String[] sentences = text.replace("\\r", "").split("(?<=[.!?।])\\\\s+|\\\\n+");
+        String[] sentences = text.replace("\\r", "").split("(?<=[.!?।])\\s+|\\n+");
         for (String sentence : sentences) {
             String trimmed = sentence.trim();
             if (trimmed.isEmpty()) continue;
             StringBuilder line = new StringBuilder();
-            for (String word : trimmed.split("\\\\s+")) {
+            for (String word : trimmed.split("\\s+")) {
                 if (line.length() > 0 && line.length() + word.length() + 1 > 42) {
                     cues.add(line.toString());
                     line.setLength(0);
@@ -157,7 +157,7 @@ public class OfflineNarrationExportActivity extends Activity {
         long elapsedMs = 0;
         for (int i = 0; i < cues.size(); i++) {
             String cue = cues.get(i);
-            int words = cue.split("\\\\s+").length;
+            int words = cue.split("\\s+").length;
             long durationMs = Math.max(1500L, (long)(words * 430.0));
             srt.append(i + 1).append("\\n")
                 .append(formatSrtTime(elapsedMs)).append(" --> ")
@@ -186,21 +186,28 @@ public class OfflineNarrationExportActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == EXPORT_AUDIO && result == RESULT_OK && data != null) {
-            try {
-                Uri uri = data.getData();
-                OutputStream out = getContentResolver().openOutputStream(uri);
-                if (out == null) throw new Exception("ফাইল খোলা যায়নি");
+        if (result != RESULT_OK || data == null
+                || (request != EXPORT_AUDIO && request != EXPORT_SRT)) return;
+        try {
+            Uri uri = data.getData();
+            OutputStream out = getContentResolver().openOutputStream(uri);
+            if (out == null) throw new Exception("ফাইল খোলা যায়নি");
+            if (request == EXPORT_AUDIO) {
+                if (audioFile == null || !audioFile.exists()) throw new Exception("অডিও ফাইল পাওয়া যায়নি");
                 FileInputStream in = new FileInputStream(audioFile);
                 byte[] buffer = new byte[8192];
                 int count;
                 while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
                 in.close();
-                out.close();
-                status.setText(request == EXPORT_AUDIO ? "WAV narration export সম্পন্ন হয়েছে।" : "Estimated SRT subtitles export হয়েছে। ভিডিওর ভয়েসের সঙ্গে timing মিলিয়ে নিও।");
-            } catch (Exception e) {
-                status.setText("Export ব্যর্থ: " + e.getMessage());
+            } else {
+                out.write(buildEstimatedSrt(script.getText().toString().trim()).getBytes("UTF-8"));
             }
+            out.close();
+            status.setText(request == EXPORT_AUDIO
+                ? "WAV narration export সম্পন্ন হয়েছে।"
+                : "Estimated SRT export হয়েছে। ভিডিওর ভয়েসের সঙ্গে timing মিলিয়ে নিও।");
+        } catch (Exception e) {
+            status.setText("Export ব্যর্থ: " + e.getMessage());
         }
     }
 
