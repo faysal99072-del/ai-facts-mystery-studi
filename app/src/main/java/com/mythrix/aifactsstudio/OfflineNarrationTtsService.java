@@ -26,6 +26,7 @@ public class OfflineNarrationTtsService extends Service {
     public static final String ACTION_ERROR = "com.mythrix.aifactsstudio.TTS_ERROR";
     private static final String CHANNEL_ID = "mythrix_tts_channel";
     private static final int NOTIFICATION_ID = 7401;
+    static final String PREFS = "mythrix_tts_state";
 
     private TextToSpeech tts;
     private final ArrayList<String> chunks = new ArrayList<>();
@@ -64,6 +65,10 @@ public class OfflineNarrationTtsService extends Service {
         chunks.clear();
         partFiles.clear();
         splitIntoChunks(script.trim());
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString("state", "running").putLong("startedAt", System.currentTimeMillis())
+            .putInt("percent", 0).putInt("done", 0).putInt("total", chunks.size())
+            .putString("outputFile", "").putString("message", "TTS তৈরি হচ্ছে...").apply();
         startForeground(NOTIFICATION_ID, buildNotification("TTS শুরু হচ্ছে...", 0));
         PowerManager power = (PowerManager)getSystemService(POWER_SERVICE);
         if (power != null) {
@@ -149,6 +154,11 @@ public class OfflineNarrationTtsService extends Service {
                 done.setPackage(getPackageName());
                 done.putExtra("file", outputFile.getAbsolutePath());
                 sendBroadcast(done);
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString("state", "completed").putInt("percent", 100)
+                    .putInt("done", chunks.size()).putInt("total", chunks.size())
+                    .putString("outputFile", outputFile.getAbsolutePath())
+                    .putString("message", "TTS তৈরি সম্পন্ন").apply();
                 showFinishedNotification();
             } catch (Exception e) {
                 sendError("WAV ফাইল একত্র করা যায়নি: " + e.getMessage());
@@ -181,6 +191,10 @@ public class OfflineNarrationTtsService extends Service {
         update.putExtra("done", current);
         update.putExtra("total", chunks.size());
         sendBroadcast(update);
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString("state", "running").putInt("percent", percent)
+            .putInt("done", current).putInt("total", chunks.size())
+            .putString("message", "TTS তৈরি হচ্ছে...").apply();
         updateNotification("TTS তৈরি হচ্ছে: " + current + "/" + chunks.size(), percent);
     }
 
@@ -230,6 +244,9 @@ public class OfflineNarrationTtsService extends Service {
         error.setPackage(getPackageName());
         error.putExtra("message", message);
         sendBroadcast(error);
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString("state", "failed").putInt("percent", getPercent())
+            .putString("message", message).apply();
     }
 
     private void cancelWork() {
@@ -241,6 +258,7 @@ public class OfflineNarrationTtsService extends Service {
             if (file != null && file.exists()) file.delete();
         }
         sendError("ব্যবহারকারী TTS বন্ধ করেছেন।");
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("state", "cancelled").apply();
         finishService();
     }
 
