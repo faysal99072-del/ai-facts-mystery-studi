@@ -202,13 +202,20 @@ public class ImageSlideshowActivity extends Activity {
             exportButton.setEnabled(true);
             return;
         }
-        // Divide the narration duration evenly across all scenes to avoid a long
-        // silent tail caused by a fixed per-image hold time.
-        long imageDurationMs = Math.max(1L,
-            (audioDurationMs + imageUris.size() - 1) / imageUris.size());
+        // Distribute every millisecond of narration across the scenes.
+        // The first remainder scenes receive one extra millisecond, so the
+        // sum of all still-image durations equals the audio duration exactly.
+        final long baseSceneDurationMs = audioDurationMs / imageUris.size();
+        final long remainderMs = audioDurationMs % imageUris.size();
+        if (baseSceneDurationMs < 1L) {
+            status.setText("অডিওর দৈর্ঘ্য ছবির সংখ্যার তুলনায় খুব কম। কম ছবি নির্বাচন করো।");
+            exportButton.setEnabled(true);
+            return;
+        }
         status.setText(String.format(Locale.US,
-            "%dটি ছবি • narration %.1f মিনিট • প্রতি Scene %.2f সেকেন্ড। Timing স্বয়ংক্রিয়ভাবে মিলানো হয়েছে।",
-            imageUris.size(), audioDurationMs / 60000.0, imageDurationMs / 1000.0));
+            "%dটি ছবি • narration %.1f মিনিট • প্রতি Scene প্রায় %.2f সেকেন্ড। মোট Scene Timing অডিওর সঙ্গে নির্ভুলভাবে মেলানো হবে।",
+            imageUris.size(), audioDurationMs / 60000.0,
+            (audioDurationMs / (double) imageUris.size()) / 1000.0));
 
         outputFile = new File(getCacheDir(), "mythrix_slideshow_" + System.currentTimeMillis() + ".mp4");
         try {
@@ -217,7 +224,7 @@ public class ImageSlideshowActivity extends Activity {
             for (Uri uri : imageUris) {
                 MediaItem image = new MediaItem.Builder()
                     .setUri(uri)
-                    .setImageDurationMs(imageDurationMs)
+                    .setImageDurationMs(baseSceneDurationMs + (imageUris.indexOf(uri) < remainderMs ? 1L : 0L))
                     .build();
                 EditedMediaItem edited = new EditedMediaItem.Builder(image)
                     .setFrameRate(30)
