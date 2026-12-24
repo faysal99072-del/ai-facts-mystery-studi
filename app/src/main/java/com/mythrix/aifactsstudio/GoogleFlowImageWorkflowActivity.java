@@ -1,0 +1,348 @@
+package com.mythrix.aifactsstudio;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Environment;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Google Flow image handoff: Gemini writes still-image prompts; the creator
+ * generates images in Flow and imports them locally. No unsupported Flow API
+ * or automatic browser scraping is assumed.
+ */
+public class GoogleFlowImageWorkflowActivity extends Activity {
+    private static final int PICK_IMAGES = 8101;
+    private EditText storyField, promptsField, sceneNumberField;
+    private TextView status;
+    private final ArrayList<String> scenePrompts = new ArrayList<>();
+    private final ArrayList<String> importedPaths = new ArrayList<>();
+    private File imageFolder;
+    private android.content.SharedPreferences prefs;
+
+    private int dp(int n) {
+        return (int) (n * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = getSharedPreferences("mythrix_flow_image_workflow", MODE_PRIVATE);
+        imageFolder = new File(getFilesDir(), "flow_scene_images");
+        if (!imageFolder.exists()) imageFolder.mkdirs();
+        buildUi();
+        restoreState();
+    }
+
+    private void buildUi() {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(18), dp(22), dp(18), dp(26));
+        page.setBackgroundColor(Color.rgb(10, 18, 38));
+
+        TextView title = new TextView(this);
+        title.setText("MYTHRIX • GOOGLE FLOW IMAGE WORKFLOW");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(20);
+        title.setGravity(Gravity.CENTER);
+        title.setTypeface(null, 1);
+        page.addView(title);
+
+        TextView note = new TextView(this);
+        note.setText("Gemini scene অনুযায়ী শুধু STILL IMAGE prompt বানাবে। Prompt কপি করে Google Flow-তে ছবি তৈরি করো, তারপর এখানে ছবিগুলো Import করো। Flow-তে সরাসরি API সংযোগ ধরে নেওয়া হয়নি।");
+        note.setTextColor(Color.LTGRAY);
+        note.setPadding(0, dp(12), 0, dp(14));
+        page.addView(note);
+
+        addLabel(page, "গল্প / narration / scene brief");
+        storyField = addEdit(page, "গল্প বা narration এখানে দাও…", 7);
+
+        Button generate = button("Gemini দিয়ে Scene Image Prompts তৈরি");
+        generate.setOnClickListener(v -> generatePrompts());
+        page.addView(generate, params());
+
+        addLabel(page, "তৈরি হওয়া Image Prompts");
+        promptsField = addEdit(page, "Gemini তৈরি করা scene prompts এখানে আসবে।", 12);
+
+        addLabel(page, "যে Scene-এর prompt কপি করবে");
+        sceneNumberField = addEdit(page, "1", 1);
+
+        Button copyOne = button("নির্বাচিত Scene Prompt Copy");
+        copyOne.setOnClickListener(v -> copySelectedPrompt());
+        page.addView(copyOne, params());
+
+        Button copyAll = button("সব Scene Prompt Copy");
+        copyAll.setOnClickListener(v -> copyAllPrompts());
+        page.addView(copyAll, params());
+
+        Button openFlow = button("Google Flow খুলুন");
+        openFlow.setOnClickListener(v -> {
+            try {
+                Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://labs.google/fx/tools/flow"));
+                startActivity(open);
+                status.setText("Google Flow খোলা হয়েছে। কপি করা prompt সেখানে paste করে still image তৈরি করো।");
+            } catch (Exception e) {
+                status.setText("Google Flow খোলা যায়নি: " + e.getMessage());
+            }
+        });
+        page.addView(openFlow, params());
+
+        Button importImages = button("Flow থেকে তৈরি ছবি Import (একাধিক)");
+        importImages.setOnClickListener(v -> chooseImages());
+        page.addView(importImages, params());
+
+        Button editor = button("Imported Images → Offline Slideshow Editor");
+        editor.setOnClickListener(v -> openEditor());
+        page.addView(editor, params());
+
+        status = new TextView(this);
+        status.setTextColor(Color.WHITE);
+        status.setPadding(0, dp(16), 0, dp(8));
+        page.addView(status);
+
+        TextView privacy = new TextView(this);
+        privacy.setText("Import করা ছবি অ্যাপের private storage-এ রাখা হবে। Scene অনুযায়ী ছবির ক্রম বজায় রাখতে প্রথমে Scene 1 থেকে ধারাবাহিকভাবে ছবি import করো। সর্বোচ্চ ৮০টি ছবি।");
+        privacy.setTextColor(Color.GRAY);
+        privacy.setPadding(0, dp(8), 0, 0);
+        page.addView(privacy);
+
+        setContentView(page);
+    }
+
+    private void addLabel(LinearLayout page, String value) {
+        TextView label = new TextView(this);
+        label.setText(value);
+        label.setTextColor(Color.rgb(255, 190, 70));
+        label.setTypeface(null, 1);
+        label.setPadding(0, dp(13), 0, dp(4));
+        page.addView(label);
+    }
+
+    private EditText addEdit(LinearLayout page, String hint, int lines) {
+        EditText edit = new EditText(this);
+        edit.setHint(hint);
+        edit.setTextColor(Color.WHITE);
+        edit.setHintTextColor(Color.GRAY);
+        edit.setGravity(Gravity.TOP);
+        edit.setMinLines(lines);
+        page.addView(edit, params());
+        return edit;
+    }
+
+    private Button button(String value) {
+        Button b = new Button(this);
+        b.setText(value);
+        b.setAllCaps(false);
+        return b;
+    }
+
+    private LinearLayout.LayoutParams params() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.setMargins(0, dp(5), 0, dp(9));
+        return p;
+    }
+
+    private void restoreState() {
+        storyField.setText(getIntent().getStringExtra("story_text") == null
+                ? prefs.getString("story", "") : getIntent().getStringExtra("story_text"));
+        promptsField.setText(prefs.getString("prompts", ""));
+        loadImportedPaths();
+        parsePrompts();
+        updateStatus();
+    }
+
+    private void generatePrompts() {
+        String story = storyField.getText().toString().trim();
+        if (story.isEmpty()) {
+            status.setText("আগে গল্প বা narration দাও।");
+            return;
+        }
+        if (story.length() > 90000) {
+            status.setText("এই screen-এ সর্বোচ্চ ৯০,০০০ অক্ষর দেওয়া যাবে। প্রয়োজন হলে ছোট অংশে ভাগ করো।");
+            return;
+        }
+        prefs.edit().putString("story", story).apply();
+        status.setText("Gemini scene অনুযায়ী image prompt তৈরি করছে…");
+        new Thread(() -> {
+            try {
+                String prompt =
+                    "You are a professional storyboard artist creating ORIGINAL STILL IMAGE prompts for a manhwa recap video. " +
+                    "Read the source and divide it into 8 to 24 visually distinct scenes. " +
+                    "Return ONLY plain text in this exact repeated format: SCENE 1: [one detailed image prompt] then a new line SCENE 2: [prompt]. " +
+                    "Each prompt must describe one single static frame, not a video, animation, camera movement, or sequence. " +
+                    "Use 16:9 landscape composition, cinematic manhwa illustration, clear subject and background, expressive but non-graphic visuals. " +
+                    "Keep recurring character faces, hair, clothing, age presentation and color palette consistent; repeat concise character identity details in every relevant prompt. " +
+                    "Do not include text, captions, logos, watermarks, or speech bubbles in the image. " +
+                    "Do not invent events; represent only details supported by the source. Avoid copying existing panels or imitating a living artist. " +
+                    "SOURCE:\n" + story;
+                String result = AiProviderClient.generate(this, prompt);
+                runOnUiThread(() -> {
+                    promptsField.setText(result);
+                    parsePrompts();
+                    prefs.edit().putString("prompts", result).apply();
+                    updateStatus();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("Gemini prompt generation ব্যর্থ: " + e.getMessage()));
+            }
+        }).start();
+    }
+
+    private void parsePrompts() {
+        scenePrompts.clear();
+        String raw = promptsField == null ? "" : promptsField.getText().toString().trim();
+        Pattern p = Pattern.compile("(?is)SCENE\\s*\\d+\\s*[:.)-]\\s*(.*?)(?=\\n\\s*SCENE\\s*\\d+\\s*[:.)-]|$)");
+        Matcher m = p.matcher(raw);
+        while (m.find()) {
+            String value = m.group(1).trim();
+            if (!value.isEmpty()) scenePrompts.add(value);
+        }
+    }
+
+    private void copySelectedPrompt() {
+        parsePrompts();
+        int number;
+        try { number = Integer.parseInt(sceneNumberField.getText().toString().trim()); }
+        catch (Exception e) { number = 1; }
+        if (number < 1 || number > scenePrompts.size()) {
+            status.setText("Scene number 1 থেকে " + scenePrompts.size() + " এর মধ্যে দাও।");
+            return;
+        }
+        copyText("Mythrix Scene " + number, scenePrompts.get(number - 1));
+        status.setText("Scene " + number + " image prompt কপি হয়েছে।");
+    }
+
+    private void copyAllPrompts() {
+        String value = promptsField.getText().toString().trim();
+        if (value.isEmpty()) {
+            status.setText("আগে Gemini দিয়ে image prompts তৈরি করো।");
+            return;
+        }
+        copyText("Mythrix Flow Image Prompts", value);
+        status.setText("সব scene image prompts কপি হয়েছে।");
+    }
+
+    private void copyText(String label, String value) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText(label, value));
+    }
+
+    private void chooseImages() {
+        parsePrompts();
+        if (scenePrompts.isEmpty()) {
+            status.setText("আগে Gemini দিয়ে scene image prompts তৈরি করো।");
+            return;
+        }
+        if (scenePrompts.size() > 80) {
+            status.setText("এই workflow সর্বোচ্চ ৮০টি scene সমর্থন করে।");
+            return;
+        }
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.setType("image/*");
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        startActivityForResult(pick, PICK_IMAGES);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_IMAGES || result != RESULT_OK || data == null) return;
+        ArrayList<Uri> selected = new ArrayList<>();
+        if (data.getClipData() != null) {
+            android.content.ClipData clip = data.getClipData();
+            for (int i = 0; i < clip.getItemCount(); i++) selected.add(clip.getItemAt(i).getUri());
+        } else if (data.getData() != null) {
+            selected.add(data.getData());
+        }
+        int copied = 0;
+        try {
+            for (Uri uri : selected) {
+                if (importedPaths.size() >= 80 || importedPaths.size() >= scenePrompts.size()) break;
+                int scene = firstMissingScene();
+                if (scene < 1) break;
+                File target = new File(imageFolder, String.format(Locale.US, "scene_%03d.jpg", scene));
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     FileOutputStream out = new FileOutputStream(target)) {
+                    if (in == null) throw new Exception("ছবি পড়া যায়নি");
+                    byte[] buffer = new byte[32 * 1024];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    out.flush();
+                }
+                importedPaths.add(target.getAbsolutePath());
+                copied++;
+            }
+            saveImportedPaths();
+            updateStatus();
+            Toast.makeText(this, copied + "টি ছবি app storage-এ import হয়েছে।", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            updateStatus();
+            status.setText("কিছু ছবি import হয়নি: " + e.getMessage());
+        }
+    }
+
+    private int firstMissingScene() {
+        for (int i = 1; i <= scenePrompts.size(); i++) {
+            File f = new File(imageFolder, String.format(Locale.US, "scene_%03d.jpg", i));
+            if (!f.exists()) return i;
+        }
+        return -1;
+    }
+
+    private void saveImportedPaths() {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        for (int i = 1; i <= scenePrompts.size(); i++) {
+            File f = new File(imageFolder, String.format(Locale.US, "scene_%03d.jpg", i));
+            if (f.exists()) arr.put(f.getAbsolutePath());
+        }
+        prefs.edit().putString("image_paths", arr.toString()).apply();
+        loadImportedPaths();
+    }
+
+    private void loadImportedPaths() {
+        importedPaths.clear();
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(prefs.getString("image_paths", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                String path = arr.optString(i, "");
+                if (!path.isEmpty() && new File(path).exists()) importedPaths.add(path);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void updateStatus() {
+        parsePrompts();
+        loadImportedPaths();
+        status.setText("Scene prompts: " + scenePrompts.size() + "\nImported images: " +
+                importedPaths.size() + "\nMissing images: " +
+                Math.max(0, scenePrompts.size() - importedPaths.size()) +
+                "\nঅবস্থা: Prompt Ready / Image Imported আলাদা করে গণনা করা হচ্ছে।");
+    }
+
+    private void openEditor() {
+        loadImportedPaths();
+        if (importedPaths.isEmpty()) {
+            status.setText("আগে Google Flow থেকে তৈরি ছবি import করো।");
+            return;
+        }
+        Intent editor = new Intent(this, ImageSlideshowActivity.class);
+        editor.putStringArrayListExtra("mythrix_image_paths", importedPaths);
+        startActivity(editor);
+    }
+}
