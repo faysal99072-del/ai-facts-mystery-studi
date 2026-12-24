@@ -72,9 +72,10 @@ public class OfflineNarrationExportActivity extends Activity {
                     askExport();
                 }
             } else if (OfflineNarrationTtsService.ACTION_ERROR.equals(action)) {
-                lastPercent = 100;
+                clockHandler.removeCallbacks(clockTick);
+                long elapsed = startedAt > 0L ? System.currentTimeMillis() - startedAt : 0L;
                 status.setText("TTS সমস্যা: " + intent.getStringExtra("message"));
-                timing.setText("তৈরি বন্ধ হয়েছে। স্ক্রিপ্ট/ফোনের Hindi voice পরীক্ষা করো।");
+                timing.setText("সময়: " + formatDuration(elapsed) + " • তৈরি বন্ধ হয়েছে");
             }
         }
     };
