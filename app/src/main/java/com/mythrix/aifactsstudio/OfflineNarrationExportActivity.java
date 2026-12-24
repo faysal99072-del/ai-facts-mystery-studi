@@ -505,6 +505,41 @@ public class OfflineNarrationExportActivity extends Activity {
             status.setText("আগে narration script দাও।");
             return;
         }
+        int selectedLanguage = languageChoice == null ? 0 : languageChoice.getSelectedItemPosition();
+        if (selectedLanguage == 0 && containsLatinLetters(text) && !containsDevanagari(text)) {
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("Roman Hindi স্ক্রিপ্ট শনাক্ত হয়েছে")
+                .setMessage("তোমার লেখাটি English অক্ষরে (Roman Hindi)। ফোনের Hindi Offline TTS সাধারণত Devanagari (हिन्दी) লেখায় বেশি নির্ভুল উচ্চারণ করে। অ্যাপ এখনো Roman Hindi-কে স্বয়ংক্রিয়ভাবে Devanagari-তে বদলায় না। ভালো ফলের জন্য স্ক্রিপ্ট Devanagari-তে বদলে আবার চেষ্টা করো।")
+                .setNegativeButton("স্ক্রিপ্ট সম্পাদনা", (dialog, which) -> {
+                    status.setText("Hindi voice-এর জন্য Devanagari (हिन्दी) স্ক্রিপ্ট ব্যবহার করো।");
+                })
+                .setPositiveButton("তবুও চালাও", (dialog, which) -> startTtsJob(text))
+                .show();
+            return;
+        }
+        startTtsJob(text);
+    }
+
+    private boolean containsDevanagari(String value) {
+        for (int i = 0; i < value.length();) {
+            int codePoint = value.codePointAt(i);
+            if (Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.DEVANAGARI) return true;
+            i += Character.charCount(codePoint);
+        }
+        return false;
+    }
+
+    private boolean containsLatinLetters(String value) {
+        for (int i = 0; i < value.length();) {
+            int codePoint = value.codePointAt(i);
+            if (Character.isLetter(codePoint)
+                    && Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.LATIN) return true;
+            i += Character.charCount(codePoint);
+        }
+        return false;
+    }
+
+    private void startTtsJob(String text) {
         audioFile = null;
         exportAudioButton.setEnabled(false);
         startedAt = System.currentTimeMillis();
@@ -532,7 +567,6 @@ public class OfflineNarrationExportActivity extends Activity {
             status.setText("TTS শুরু করা যায়নি: " + e.getMessage());
         }
     }
-
     private void loadInstalledOfflineVoices() {
         if (offlineVoiceChoice == null || isFinishing()) return;
         if (voiceListTts != null) {
