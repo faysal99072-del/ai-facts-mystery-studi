@@ -176,9 +176,11 @@ public class OfflineNarrationExportActivity extends Activity {
             registerReceiver(ttsReceiver, filter);
         }
         receiverRegistered = true;
+        clockHandler.post(clockTick);
     }
 
     @Override protected void onStop() {
+        clockHandler.removeCallbacks(clockTick);
         if (receiverRegistered) {
             unregisterReceiver(ttsReceiver);
             receiverRegistered = false;
