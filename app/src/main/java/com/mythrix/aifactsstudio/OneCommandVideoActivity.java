@@ -91,7 +91,7 @@ public class OneCommandVideoActivity extends Activity {
         languageField = addEdit(page, "Roman Hindi", 1);
 
         Button aiSettings = new Button(this);
-        aiSettings.setText("AI Provider Settings • Gemini / OpenAI");
+        aiSettings.setText("Gemini Free Settings");
         aiSettings.setAllCaps(false);
         aiSettings.setOnClickListener(v -> startActivity(new Intent(this, AiSettingsActivity.class)));
         page.addView(aiSettings, params());
