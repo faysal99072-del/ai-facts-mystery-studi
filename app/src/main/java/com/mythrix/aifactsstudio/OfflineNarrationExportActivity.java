@@ -88,6 +88,20 @@ public class OfflineNarrationExportActivity extends Activity {
                 long elapsed = startedAt > 0L ? System.currentTimeMillis() - startedAt : 0L;
                 status.setText("TTS সমস্যা: " + intent.getStringExtra("message"));
                 timing.setText("সময়: " + formatDuration(elapsed) + " • তৈরি বন্ধ হয়েছে");
+            } else if (OfflineNarrationTtsService.ACTION_STATE.equals(action)) {
+                String currentState = intent.getStringExtra("state");
+                int percent = intent.getIntExtra("percent", lastPercent);
+                lastPercent = percent;
+                progress.setProgress(percent);
+                status.setText(intent.getStringExtra("message"));
+                if ("paused".equals(currentState)) {
+                    clockHandler.removeCallbacks(clockTick);
+                    timing.setText("সময়: " + formatDuration(System.currentTimeMillis() - startedAt) + " • বিরতিতে");
+                } else if ("running".equals(currentState)) {
+                    clockHandler.removeCallbacks(clockTick);
+                    clockHandler.post(clockTick);
+                    updateTiming(percent);
+                }
             } else if (OfflineNarrationTtsService.ACTION_CANCELLED.equals(action)) {
                 clockHandler.removeCallbacks(clockTick);
                 long elapsed = startedAt > 0L ? System.currentTimeMillis() - startedAt : 0L;
@@ -232,6 +246,28 @@ public class OfflineNarrationExportActivity extends Activity {
         });
         page.addView(cancel);
 
+        Button pause = new Button(this);
+        pause.setText("TTS Pause");
+        pause.setAllCaps(false);
+        pause.setOnClickListener(v -> {
+            Intent command = new Intent(this, OfflineNarrationTtsService.class);
+            command.setAction(OfflineNarrationTtsService.ACTION_PAUSE);
+            startService(command);
+            status.setText("Pause অনুরোধ পাঠানো হয়েছে। বর্তমান audio অংশ শেষ হলে বিরতি নেবে।");
+        });
+        page.addView(pause);
+
+        Button resume = new Button(this);
+        resume.setText("TTS Resume");
+        resume.setAllCaps(false);
+        resume.setOnClickListener(v -> {
+            Intent command = new Intent(this, OfflineNarrationTtsService.class);
+            command.setAction(OfflineNarrationTtsService.ACTION_RESUME);
+            startService(command);
+            status.setText("TTS আবার শুরু করার অনুরোধ পাঠানো হয়েছে।");
+        });
+        page.addView(resume);
+
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setProgress(0);
@@ -278,6 +314,7 @@ public class OfflineNarrationExportActivity extends Activity {
         filter.addAction(OfflineNarrationTtsService.ACTION_DONE);
         filter.addAction(OfflineNarrationTtsService.ACTION_ERROR);
         filter.addAction(OfflineNarrationTtsService.ACTION_CANCELLED);
+        filter.addAction(OfflineNarrationTtsService.ACTION_STATE);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(ttsReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -325,6 +362,10 @@ public class OfflineNarrationExportActivity extends Activity {
             clockHandler.post(clockTick);
             status.setText("ব্যাকগ্রাউন্ডে TTS চলছে... " + lastPercent + "%");
             updateTiming(lastPercent);
+        } else if ("paused".equals(state)) {
+            clockHandler.removeCallbacks(clockTick);
+            status.setText("আগের TTS কাজ বিরতিতে আছে। Resume চাপলে আবার চলবে।");
+            timing.setText("সময়: " + formatDuration(System.currentTimeMillis() - startedAt) + " • বিরতিতে");
         } else if ("completed".equals(state) && audioFile != null && audioFile.exists()) {
             lastPercent = 100;
             progress.setProgress(100);
