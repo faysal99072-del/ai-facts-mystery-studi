@@ -33,6 +33,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.RandomAccessFile;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.io.OutputStream;
 import java.util.Locale;
 
@@ -120,7 +121,7 @@ public class OfflineNarrationExportActivity extends Activity {
                             status.setText("TTS তৈরি হয়েছে, কিন্তু কোনো ছবি পাওয়া যায়নি। WAV Export করতে পারো।");
                             askExport();
                         } else {
-                            Intent editor = new Intent(this, ImageSlideshowActivity.class);
+                            Intent editor = new Intent(OfflineNarrationExportActivity.this, ImageSlideshowActivity.class);
                             editor.putStringArrayListExtra("mythrix_image_paths", images);
                             editor.putExtra("mythrix_audio_path", audioFile.getAbsolutePath());
                             editor.putExtra("mythrix_auto_audio", true);
