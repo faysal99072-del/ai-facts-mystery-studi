@@ -387,10 +387,7 @@ public class OfflineNarrationTtsService extends Service {
     }
 
     private void sendTransientError(String message) {
-        Intent error = new Intent(ACTION_ERROR);
-        error.setPackage(getPackageName());
-        error.putExtra("message", message);
-        sendBroadcast(error);
+        updateNotification(message, getPercent());
     }
 
     private void cleanupPartFiles() {
@@ -416,9 +413,7 @@ public class OfflineNarrationTtsService extends Service {
         if (tts != null) {
             try { tts.stop(); } catch (Exception ignored) { }
         }
-        for (File file : partFiles) {
-            if (file != null && file.exists()) file.delete();
-        }
+        cleanupPartFiles();
         String message = "ব্যবহারকারী TTS বন্ধ করেছেন।";
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putString("state", "cancelled").putString("message", message).apply();
