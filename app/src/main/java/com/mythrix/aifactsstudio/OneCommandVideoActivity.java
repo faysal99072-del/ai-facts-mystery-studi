@@ -36,12 +36,14 @@ public class OneCommandVideoActivity extends Activity {
     private static final int SAVE_BRIEF = 501;
     private static final int IMPORT_SOURCE = 504;
     private static final int EXPORT_FLOW_PROMPTS = 505;
+    private static final int EXPORT_SUBTITLE_DRAFT = 506;
     private EditText commandField, sourceField, durationField, languageField, aiOutput;
     private String latestAiOutput = "";
     private TextView status;
     private String latestBrief = "";
     private String latestScenePlan = "";
     private String latestPromptPack = "";
+    private String pendingSubtitleDraft = "";
     private SharedPreferences draftPrefs;
     private SharedPreferences projectsPrefs;
     private String currentProjectName = "";
@@ -138,6 +140,12 @@ public class OneCommandVideoActivity extends Activity {
         exportFlowPrompts.setAllCaps(false);
         exportFlowPrompts.setOnClickListener(v -> exportFlowPrompts());
         page.addView(exportFlowPrompts, params());
+
+        Button exportSubtitles = new Button(this);
+        exportSubtitles.setText("Subtitle Draft TXT Export");
+        exportSubtitles.setAllCaps(false);
+        exportSubtitles.setOnClickListener(v -> exportSubtitleDraft());
+        page.addView(exportSubtitles, params());
 
         Button prepare = new Button(this);
         prepare.setText("প্রোডাকশন প্ল্যান তৈরি");
@@ -487,6 +495,23 @@ public class OneCommandVideoActivity extends Activity {
         startActivityForResult(intent, EXPORT_FLOW_PROMPTS);
     }
 
+    private void exportSubtitleDraft() {
+        String result = aiOutput.getText().toString().trim();
+        String subtitles = extractSection(result, 4, 5);
+        if (subtitles.isEmpty()) {
+            status.setText("AI ফলাফলে 4 নম্বর Subtitle Draft section পাওয়া যায়নি। আগে AI Story + Production তৈরি করো।");
+            return;
+        }
+        latestPromptPack = latestPromptPack;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.setType("text/plain");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.putExtra(Intent.EXTRA_TITLE, "Mythrix_Subtitle_Draft.txt");
+        startActivityForResult(intent, EXPORT_SUBTITLE_DRAFT);
+        latestScenePlan = latestScenePlan;
+        pendingSubtitleDraft = subtitles;
+    }
+
     private void copyAiResult() {
         String result = aiOutput == null ? "" : aiOutput.getText().toString().trim();
         if (result.isEmpty()) {
@@ -707,18 +732,20 @@ public class OneCommandVideoActivity extends Activity {
             readSourceFile(data.getData());
             return;
         }
-        if ((requestCode == SAVE_BRIEF || requestCode == 502 || requestCode == 503 || requestCode == EXPORT_FLOW_PROMPTS) && resultCode == RESULT_OK && data != null) {
+        if ((requestCode == SAVE_BRIEF || requestCode == 502 || requestCode == 503 || requestCode == EXPORT_FLOW_PROMPTS || requestCode == EXPORT_SUBTITLE_DRAFT) && resultCode == RESULT_OK && data != null) {
             try {
                 Uri uri = data.getData();
                 OutputStream out = getContentResolver().openOutputStream(uri);
                 if (out == null) throw new Exception("ফাইল খোলা যায়নি");
                 String content = requestCode == SAVE_BRIEF ? latestBrief
-                    : (requestCode == 502 || requestCode == EXPORT_FLOW_PROMPTS ? latestScenePlan : latestPromptPack);
+                    : (requestCode == EXPORT_SUBTITLE_DRAFT ? pendingSubtitleDraft
+                    : (requestCode == 502 || requestCode == EXPORT_FLOW_PROMPTS ? latestScenePlan : latestPromptPack));
                 out.write(content.getBytes("UTF-8"));
                 out.close();
                 status.setText(requestCode == SAVE_BRIEF ? "প্রোডাকশন প্ল্যান সেভ হয়েছে।"
+                    : (requestCode == EXPORT_SUBTITLE_DRAFT ? "Subtitle Draft TXT export হয়েছে।"
                     : (requestCode == EXPORT_FLOW_PROMPTS ? "Google Flow scene prompt TXT export হয়েছে।"
-                    : (requestCode == 502 ? "Scene Plan Export হয়েছে।" : "AI Prompt Pack Export হয়েছে.")));
+                    : (requestCode == 502 ? "Scene Plan Export হয়েছে।" : "AI Prompt Pack Export হয়েছে."))));
             } catch (Exception e) {
                 status.setText("সেভ করা যায়নি: " + e.getMessage());
             }
