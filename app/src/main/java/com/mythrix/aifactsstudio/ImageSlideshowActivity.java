@@ -399,6 +399,9 @@ public class ImageSlideshowActivity extends Activity {
 
     @Override protected void onDestroy() {
         stopProgressPolling();
+        if (transformer != null) {
+            try { transformer.cancel(); } catch (Exception ignored) {}
+        }
         super.onDestroy();
     }
 
@@ -543,10 +546,4 @@ public class ImageSlideshowActivity extends Activity {
         }).start();
     }
 
-    @Override protected void onDestroy() {
-        if (transformer != null) {
-            try { transformer.cancel(); } catch (Exception ignored) {}
-        }
-        super.onDestroy();
-    }
 }
