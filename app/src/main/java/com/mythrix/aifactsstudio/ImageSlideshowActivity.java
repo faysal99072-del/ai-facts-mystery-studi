@@ -12,6 +12,15 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.text.Spannable;
+import android.text.SpannableString;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.AbsoluteSizeSpan;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
@@ -23,6 +32,10 @@ import java.util.Locale;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.effect.Presentation;
+import androidx.media3.effect.TextOverlay;
+import androidx.media3.effect.OverlayEffect;
+import androidx.media3.effect.StaticOverlaySettings;
+import androidx.media3.common.OverlaySettings;
 import androidx.media3.transformer.Effects;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.EditedMediaItem;
@@ -41,11 +54,14 @@ public class ImageSlideshowActivity extends Activity {
     private static final int PICK_IMAGES = 901;
     private static final int PICK_AUDIO = 902;
     private static final int PICK_OUTPUT = 903;
+    private static final int PICK_SUBTITLE = 904;
     private final ArrayList<Uri> imageUris = new ArrayList<>();
     private Uri audioUri;
     private Uri outputUri;
+    private Uri subtitleUri;
     private TextView status;
     private Button exportButton;
+    private Button subtitleButton;
     private RadioGroup resolutionGroup;
     private int exportWidth = 1920;
     private int exportHeight = 1080;
@@ -100,6 +116,18 @@ public class ImageSlideshowActivity extends Activity {
         });
         page.addView(pickAudio);
 
+        subtitleButton = new Button(this);
+        subtitleButton.setText("৩) Optional SRT Subtitle নির্বাচন");
+        subtitleButton.setAllCaps(false);
+        subtitleButton.setOnClickListener(v -> {
+            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            pick.setType("*/*");
+            pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/x-subrip", "text/plain"});
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(pick, PICK_SUBTITLE);
+        });
+        page.addView(subtitleButton);
+
         TextView resolutionLabel = new TextView(this);
         resolutionLabel.setText("ভিডিও Resolution নির্বাচন");
         resolutionLabel.setTextColor(Color.WHITE);
@@ -137,7 +165,7 @@ public class ImageSlideshowActivity extends Activity {
         page.addView(timingNote);
 
         exportButton = new Button(this);
-        exportButton.setText("৩) Slideshow MP4 তৈরি ও Export");
+        exportButton.setText("৪) Slideshow MP4 তৈরি ও Export");
         exportButton.setAllCaps(false);
         exportButton.setEnabled(false);
         exportButton.setOnClickListener(v -> chooseOutput());
@@ -202,6 +230,10 @@ public class ImageSlideshowActivity extends Activity {
             audioUri = data.getData();
             keepPermission(audioUri);
             status.setText("Narration অডিও নির্বাচিত হয়েছে।");
+        } else if (request == PICK_SUBTITLE && data.getData() != null) {
+            subtitleUri = data.getData();
+            keepPermission(subtitleUri);
+            status.setText("SRT subtitle file নির্বাচিত হয়েছে। Export করলে subtitle ভিডিওতে burn-in হবে।");
         } else if (request == PICK_OUTPUT && data.getData() != null) {
             outputUri = data.getData();
             startExport();
@@ -244,6 +276,14 @@ public class ImageSlideshowActivity extends Activity {
         // sum of all still-image durations equals the audio duration exactly.
         final long baseSceneDurationMs = audioDurationMs / imageUris.size();
         final long remainderMs = audioDurationMs % imageUris.size();
+        final ArrayList<SubtitleCue> subtitleCues;
+        try {
+            subtitleCues = readSubtitleCues();
+        } catch (Exception subtitleError) {
+            status.setText("SRT পড়া যায়নি: " + subtitleError.getMessage());
+            exportButton.setEnabled(true);
+            return;
+        }
         if (baseSceneDurationMs < 1L) {
             status.setText("অডিওর দৈর্ঘ্য ছবির সংখ্যার তুলনায় খুব কম। কম ছবি নির্বাচন করো।");
             exportButton.setEnabled(true);
@@ -258,21 +298,27 @@ public class ImageSlideshowActivity extends Activity {
         try {
             EditedMediaItemSequence.Builder videoBuilder =
                 new EditedMediaItemSequence.Builder(ImmutableSet.of(C.TRACK_TYPE_VIDEO));
+            long sceneStartMs = 0L;
             for (int sceneIndex = 0; sceneIndex < imageUris.size(); sceneIndex++) {
                 Uri uri = imageUris.get(sceneIndex);
                 MediaItem image = new MediaItem.Builder()
                     .setUri(uri)
                     .setImageDurationMs(baseSceneDurationMs + (sceneIndex < remainderMs ? 1L : 0L))
                     .build();
+                long sceneDurationMs = baseSceneDurationMs + (sceneIndex < remainderMs ? 1L : 0L);
+                ArrayList<androidx.media3.common.Effect> videoEffects = new ArrayList<>();
+                videoEffects.add(Presentation.createForWidthAndHeight(
+                    exportWidth, exportHeight, Presentation.LAYOUT_SCALE_TO_FIT));
+                if (!subtitleCues.isEmpty()) {
+                    videoEffects.add(new OverlayEffect(java.util.Collections.singletonList(
+                        new SrtTextOverlay(subtitleCues, sceneStartMs))));
+                }
                 EditedMediaItem edited = new EditedMediaItem.Builder(image)
                     .setFrameRate(30)
-                    .setEffects(new Effects(
-                        java.util.Collections.emptyList(),
-                        java.util.Collections.singletonList(
-                            Presentation.createForWidthAndHeight(
-                                exportWidth, exportHeight, Presentation.LAYOUT_SCALE_TO_FIT))))
+                    .setEffects(new Effects(java.util.Collections.emptyList(), videoEffects))
                     .build();
                 videoBuilder.addItem(edited);
+                sceneStartMs += sceneDurationMs;
             }
 
             MediaItem audio = MediaItem.fromUri(audioUri);
@@ -305,6 +351,110 @@ public class ImageSlideshowActivity extends Activity {
         } catch (Exception e) {
             status.setText("রেন্ডার শুরু করা যায়নি: " + e.getMessage());
             exportButton.setEnabled(true);
+        }
+    }
+
+    private ArrayList<SubtitleCue> readSubtitleCues() throws Exception {
+        ArrayList<SubtitleCue> cues = new ArrayList<>();
+        if (subtitleUri == null) return cues;
+        StringBuilder content = new StringBuilder();
+        try (InputStream input = getContentResolver().openInputStream(subtitleUri)) {
+            if (input == null) throw new Exception("ফাইলটি খোলা যায়নি");
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(input, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    content.append(line).append('\n');
+                    if (content.length() > 2 * 1024 * 1024) {
+                        throw new Exception("SRT ফাইল ২ MB-এর বেশি। ছোট SRT ব্যবহার করো।");
+                    }
+                }
+            }
+        }
+        String[] blocks = content.toString().replace("\r", "").split("\n\\s*\n");
+        java.util.regex.Pattern timePattern = java.util.regex.Pattern.compile(
+            "(\\d{2}):(\\d{2}):(\\d{2})[,.](\\d{3})\\s*-->\\s*(\\d{2}):(\\d{2}):(\\d{2})[,.](\\d{3})");
+        for (String block : blocks) {
+            String[] lines = block.split("\n");
+            int timeLine = -1;
+            java.util.regex.Matcher matcher = null;
+            for (int i = 0; i < lines.length; i++) {
+                java.util.regex.Matcher candidate = timePattern.matcher(lines[i].trim());
+                if (candidate.matches()) { timeLine = i; matcher = candidate; break; }
+            }
+            if (timeLine < 0 || matcher == null) continue;
+            long start = srtTime(matcher, 1);
+            long end = srtTime(matcher, 5);
+            StringBuilder text = new StringBuilder();
+            for (int i = timeLine + 1; i < lines.length; i++) {
+                String cueLine = lines[i].trim();
+                if (cueLine.isEmpty()) continue;
+                if (text.length() > 0) text.append('\n');
+                text.append(cueLine.replaceAll("<[^>]*>", ""));
+            }
+            if (end > start && text.length() > 0) {
+                cues.add(new SubtitleCue(start, end, text.toString()));
+            }
+        }
+        java.util.Collections.sort(cues, (a, b) -> Long.compare(a.startMs, b.startMs));
+        if (cues.isEmpty()) throw new Exception("কোনো valid SRT cue পাওয়া যায়নি।");
+        return cues;
+    }
+
+    private long srtTime(java.util.regex.Matcher matcher, int offset) {
+        long hours = Long.parseLong(matcher.group(offset));
+        long minutes = Long.parseLong(matcher.group(offset + 1));
+        long seconds = Long.parseLong(matcher.group(offset + 2));
+        long millis = Long.parseLong(matcher.group(offset + 3));
+        return ((hours * 60L + minutes) * 60L + seconds) * 1000L + millis;
+    }
+
+    private static final class SubtitleCue {
+        final long startMs;
+        final long endMs;
+        final String text;
+        SubtitleCue(long startMs, long endMs, String text) {
+            this.startMs = startMs;
+            this.endMs = endMs;
+            this.text = text;
+        }
+    }
+
+    private static final class SrtTextOverlay extends TextOverlay {
+        private final ArrayList<SubtitleCue> cues;
+        private final long sceneStartMs;
+        private final OverlaySettings settings;
+
+        SrtTextOverlay(ArrayList<SubtitleCue> cues, long sceneStartMs) {
+            this.cues = cues;
+            this.sceneStartMs = sceneStartMs;
+            this.settings = new StaticOverlaySettings.Builder()
+                .setOverlayFrameAnchor(0f, -1f)
+                .setBackgroundFrameAnchor(0f, -0.82f)
+                .build();
+        }
+
+        @Override public SpannableString getText(long presentationTimeUs) {
+            long globalMs = sceneStartMs + presentationTimeUs / 1000L;
+            for (SubtitleCue cue : cues) {
+                if (globalMs >= cue.startMs && globalMs < cue.endMs) {
+                    SpannableString styled = new SpannableString(cue.text);
+                    if (styled.length() > 0) {
+                        styled.setSpan(new ForegroundColorSpan(Color.WHITE), 0, styled.length(),
+                            Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        styled.setSpan(new BackgroundColorSpan(Color.argb(210, 0, 0, 0)), 0,
+                            styled.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        styled.setSpan(new AbsoluteSizeSpan(42), 0, styled.length(),
+                            Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
+                    return styled;
+                }
+            }
+            return new SpannableString("");
+        }
+
+        @Override public OverlaySettings getOverlaySettings(long presentationTimeUs) {
+            return settings;
         }
     }
 
