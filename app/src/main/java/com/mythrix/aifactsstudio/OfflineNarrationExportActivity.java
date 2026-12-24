@@ -1,16 +1,20 @@
 package com.mythrix.aifactsstudio;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
@@ -18,15 +22,49 @@ import java.io.FileInputStream;
 import java.io.OutputStream;
 import java.util.Locale;
 
-/** Creates a local Hindi narration audio file using the phone's installed TTS engine. */
+/** UI for foreground-service based, chunked offline Hindi narration. */
 public class OfflineNarrationExportActivity extends Activity {
     private static final int EXPORT_AUDIO = 701;
     private static final int EXPORT_SRT = 702;
-    private TextToSpeech tts;
     private EditText script;
     private TextView status;
-    private boolean ready = false;
+    private TextView timing;
+    private ProgressBar progress;
+    private CheckBox fastMode;
     private File audioFile;
+    private boolean receiverRegistered = false;
+    private long startedAt = 0L;
+    private int lastPercent = 0;
+
+    private final BroadcastReceiver ttsReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (intent == null) return;
+            String action = intent.getAction();
+            if (OfflineNarrationTtsService.ACTION_PROGRESS.equals(action)) {
+                int percent = intent.getIntExtra("percent", 0);
+                int done = intent.getIntExtra("done", 0);
+                int total = intent.getIntExtra("total", 0);
+                lastPercent = percent;
+                progress.setProgress(percent);
+                status.setText("TTS তৈরি হচ্ছে... " + percent + "%  (" + done + "/" + total + " অংশ)");
+                updateTiming(percent);
+            } else if (OfflineNarrationTtsService.ACTION_DONE.equals(action)) {
+                String path = intent.getStringExtra("file");
+                audioFile = path == null ? null : new File(path);
+                progress.setProgress(100);
+                status.setText("TTS তৈরি সম্পন্ন! এখন WAV ফাইল Export করতে পারো।");
+                timing.setText("সময়: " + formatDuration(System.currentTimeMillis() - startedAt) + " • সম্পন্ন");
+                if (audioFile == null || !audioFile.exists() || audioFile.length() == 0) {
+                    status.setText("অডিও ফাইল পাওয়া যায়নি। আবার চেষ্টা করো।");
+                } else {
+                    askExport();
+                }
+            } else if (OfflineNarrationTtsService.ACTION_ERROR.equals(action)) {
+                status.setText("TTS সমস্যা: " + intent.getStringExtra("message"));
+                timing.setText("তৈরি বন্ধ হয়েছে। স্ক্রিপ্ট/ফোনের Hindi voice পরীক্ষা করো।");
+            }
+        }
+    };
 
     private int dp(int n) {
         return (int)(n * getResources().getDisplayMetrics().density + 0.5f);
@@ -50,7 +88,7 @@ public class OfflineNarrationExportActivity extends Activity {
         page.addView(title);
 
         TextView hint = new TextView(this);
-        hint.setText("Roman Hindi narration পেস্ট করো। ফোনের ইনস্টল করা Hindi TTS voice দিয়ে অডিও তৈরি হবে।");
+        hint.setText("Roman Hindi narration পেস্ট করো। বড় স্ক্রিপ্ট ছোট অংশে তৈরি হবে, তাই একবারে TTS input limit-এ আটকে যাবে না।");
         hint.setTextColor(Color.LTGRAY);
         hint.setPadding(0, dp(14), 0, dp(10));
         page.addView(hint);
@@ -61,15 +99,51 @@ public class OfflineNarrationExportActivity extends Activity {
         script.setHintTextColor(Color.GRAY);
         script.setGravity(Gravity.TOP);
         script.setMinLines(8);
-        script.setText(getIntent().getStringExtra("mythrix_narration") == null
-            ? "" : getIntent().getStringExtra("mythrix_narration"));
+        String initial = getIntent().getStringExtra("mythrix_narration");
+        script.setText(initial == null ? "" : initial);
         page.addView(script, new LinearLayout.LayoutParams(-1, dp(240)));
 
+        fastMode = new CheckBox(this);
+        fastMode.setText("দ্রুত তৈরি (ভয়েস স্পিড 1.08x)");
+        fastMode.setTextColor(Color.WHITE);
+        fastMode.setChecked(true);
+        page.addView(fastMode);
+
         Button create = new Button(this);
-        create.setText("VOICE তৈরি করে WAV EXPORT");
+        create.setText("দ্রুত TTS তৈরি শুরু করো");
         create.setAllCaps(false);
         create.setOnClickListener(v -> createAudio());
         page.addView(create);
+
+        Button cancel = new Button(this);
+        cancel.setText("TTS বন্ধ করো");
+        cancel.setAllCaps(false);
+        cancel.setOnClickListener(v -> {
+            Intent stop = new Intent(this, OfflineNarrationTtsService.class);
+            stop.setAction(OfflineNarrationTtsService.ACTION_CANCEL);
+            startService(stop);
+            status.setText("TTS বন্ধ করার অনুরোধ পাঠানো হয়েছে।");
+        });
+        page.addView(cancel);
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setProgress(0);
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(-1, dp(12));
+        progressParams.topMargin = dp(14);
+        page.addView(progress, progressParams);
+
+        status = new TextView(this);
+        status.setTextColor(Color.WHITE);
+        status.setText("প্রস্তুত — স্ক্রিপ্ট দিয়ে TTS শুরু করো।");
+        status.setPadding(0, dp(12), 0, 0);
+        page.addView(status);
+
+        timing = new TextView(this);
+        timing.setTextColor(Color.LTGRAY);
+        timing.setText("সময়: এখনো শুরু হয়নি");
+        timing.setPadding(0, dp(6), 0, dp(12));
+        page.addView(timing);
 
         Button subtitles = new Button(this);
         subtitles.setText("ESTIMATED SUBTITLE SRT EXPORT");
@@ -77,43 +151,30 @@ public class OfflineNarrationExportActivity extends Activity {
         subtitles.setOnClickListener(v -> exportSubtitles());
         page.addView(subtitles);
 
-        status = new TextView(this);
-        status.setTextColor(Color.WHITE);
-        status.setText("Hindi voice প্রস্তুত হচ্ছে...");
-        status.setPadding(0, dp(16), 0, 0);
-        page.addView(status);
         scroll.addView(page);
         setContentView(scroll);
+    }
 
-        tts = new TextToSpeech(this, result -> {
-            if (result == TextToSpeech.SUCCESS) {
-                int language = tts.setLanguage(Locale.forLanguageTag("hi-IN"));
-                ready = language != TextToSpeech.LANG_MISSING_DATA
-                    && language != TextToSpeech.LANG_NOT_SUPPORTED;
-                runOnUiThread(() -> status.setText(ready
-                    ? "Ready — narration লিখে বাটনে চাপ দাও।"
-                    : "Hindi voice data নেই। ফোনের Text-to-Speech settings থেকে Hindi voice install করো।"));
-            } else {
-                runOnUiThread(() -> status.setText("ফোনের TTS engine চালু হয়নি।"));
-            }
-        });
-        if (tts != null) {
-            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) {
-                    runOnUiThread(() -> status.setText("অফলাইন ভয়েস তৈরি হচ্ছে..."));
-                }
-                @Override public void onDone(String id) {
-                    runOnUiThread(() -> {
-                        if (audioFile != null && audioFile.exists() && audioFile.length() > 0)
-                            askExport();
-                        else status.setText("অডিও ফাইল তৈরি হয়নি। আবার চেষ্টা করো।");
-                    });
-                }
-                @Override public void onError(String id) {
-                    runOnUiThread(() -> status.setText("TTS অডিও তৈরি করতে পারেনি।"));
-                }
-            });
+    @Override protected void onStart() {
+        super.onStart();
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(OfflineNarrationTtsService.ACTION_PROGRESS);
+        filter.addAction(OfflineNarrationTtsService.ACTION_DONE);
+        filter.addAction(OfflineNarrationTtsService.ACTION_ERROR);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(ttsReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(ttsReceiver, filter);
         }
+        receiverRegistered = true;
+    }
+
+    @Override protected void onStop() {
+        if (receiverRegistered) {
+            unregisterReceiver(ttsReceiver);
+            receiverRegistered = false;
+        }
+        super.onStop();
     }
 
     private void createAudio() {
@@ -122,18 +183,43 @@ public class OfflineNarrationExportActivity extends Activity {
             status.setText("আগে narration script দাও।");
             return;
         }
-        if (!ready || tts == null) {
-            status.setText("Hindi TTS voice এখনো প্রস্তুত নয়।");
-            return;
-        }
+        audioFile = null;
+        startedAt = System.currentTimeMillis();
+        lastPercent = 0;
+        progress.setProgress(0);
+        timing.setText("সময় গণনা শুরু হয়েছে...");
+        status.setText("TTS service চালু হচ্ছে...");
+        Intent work = new Intent(this, OfflineNarrationTtsService.class);
+        work.setAction(OfflineNarrationTtsService.ACTION_START);
+        work.putExtra("script", text);
+        work.putExtra("fast", fastMode.isChecked());
         try {
-            audioFile = File.createTempFile("mythrix_voice_", ".wav", getCacheDir());
-            tts.setSpeechRate(0.92f);
-            int result = tts.synthesizeToFile(text, null, audioFile, "MYTHRIX_EXPORT");
-            if (result == TextToSpeech.ERROR) status.setText("অডিও তৈরি শুরু করা যায়নি।");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(work);
+            else startService(work);
         } catch (Exception e) {
-            status.setText("সমস্যা: " + e.getMessage());
+            status.setText("TTS শুরু করা যায়নি: " + e.getMessage());
         }
+    }
+
+    private void updateTiming(int percent) {
+        long elapsed = System.currentTimeMillis() - startedAt;
+        String estimate = "সময়: " + formatDuration(elapsed);
+        if (percent > 0 && percent < 100) {
+            long remaining = (long)(elapsed * (100.0 - percent) / percent);
+            estimate += " • আনুমানিক বাকি: " + formatDuration(remaining);
+        } else if (percent >= 100) {
+            estimate += " • সম্পন্ন";
+        } else {
+            estimate += " • সময় হিসাব করা হচ্ছে...";
+        }
+        timing.setText(estimate);
+    }
+
+    private String formatDuration(long ms) {
+        long seconds = Math.max(0L, ms / 1000L);
+        long minutes = seconds / 60L;
+        seconds %= 60L;
+        return minutes > 0 ? minutes + " মিনিট " + seconds + " সেকেন্ড" : seconds + " সেকেন্ড";
     }
 
     private void exportSubtitles() {
@@ -222,13 +308,5 @@ public class OfflineNarrationExportActivity extends Activity {
         } catch (Exception e) {
             status.setText("Export ব্যর্থ: " + e.getMessage());
         }
-    }
-
-    @Override protected void onDestroy() {
-        if (tts != null) {
-            tts.stop();
-            tts.shutdown();
-        }
-        super.onDestroy();
     }
 }
