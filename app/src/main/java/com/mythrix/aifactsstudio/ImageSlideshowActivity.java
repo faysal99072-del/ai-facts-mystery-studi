@@ -10,6 +10,8 @@ import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
@@ -44,6 +46,9 @@ public class ImageSlideshowActivity extends Activity {
     private Uri outputUri;
     private TextView status;
     private Button exportButton;
+    private RadioGroup resolutionGroup;
+    private int exportWidth = 1920;
+    private int exportHeight = 1080;
     private Transformer transformer;
     private File outputFile;
 
@@ -94,6 +99,36 @@ public class ImageSlideshowActivity extends Activity {
             startActivityForResult(pick, PICK_AUDIO);
         });
         page.addView(pickAudio);
+
+        TextView resolutionLabel = new TextView(this);
+        resolutionLabel.setText("ভিডিও Resolution নির্বাচন");
+        resolutionLabel.setTextColor(Color.WHITE);
+        resolutionLabel.setPadding(0, dp(14), 0, dp(4));
+        page.addView(resolutionLabel);
+
+        resolutionGroup = new RadioGroup(this);
+        resolutionGroup.setOrientation(RadioGroup.HORIZONTAL);
+        RadioButton fullHd = new RadioButton(this);
+        fullHd.setText("1080p • Full HD");
+        fullHd.setTextColor(Color.WHITE);
+        fullHd.setId(1080);
+        RadioButton hd = new RadioButton(this);
+        hd.setText("720p • HD");
+        hd.setTextColor(Color.WHITE);
+        hd.setId(720);
+        resolutionGroup.addView(fullHd);
+        resolutionGroup.addView(hd);
+        fullHd.setChecked(true);
+        resolutionGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId == 720) {
+                exportWidth = 1280;
+                exportHeight = 720;
+            } else {
+                exportWidth = 1920;
+                exportHeight = 1080;
+            }
+        });
+        page.addView(resolutionGroup);
 
         TextView timingNote = new TextView(this);
         timingNote.setText("Scene Timing narration-এর দৈর্ঘ্য অনুযায়ী স্বয়ংক্রিয়ভাবে ভাগ হবে।");
@@ -235,7 +270,7 @@ public class ImageSlideshowActivity extends Activity {
                         ImmutableSet.of(),
                         java.util.Collections.singletonList(
                             Presentation.createForWidthAndHeight(
-                                1920, 1080, Presentation.LAYOUT_SCALE_TO_FIT))))
+                                exportWidth, exportHeight, Presentation.LAYOUT_SCALE_TO_FIT))))
                     .build();
                 videoBuilder.addItem(edited);
             }
@@ -296,7 +331,7 @@ public class ImageSlideshowActivity extends Activity {
                 while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
                 out.flush();
                 runOnUiThread(() -> {
-                    status.setText("Slideshow MP4 Export সম্পন্ন। ভিডিও চালিয়ে narration ও ছবির timing পরীক্ষা করো।");
+                    status.setText("Slideshow MP4 Export সম্পন্ন • " + exportWidth + "×" + exportHeight + " • 30 FPS। ভিডিও চালিয়ে narration ও ছবির timing পরীক্ষা করো।");
                     exportButton.setEnabled(true);
                 });
             } catch (Exception e) {
