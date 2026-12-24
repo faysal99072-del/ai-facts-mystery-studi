@@ -376,21 +376,28 @@ public class OfflineNarrationExportActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null
                 || (request != EXPORT_AUDIO && request != EXPORT_SRT)) return;
-        try {
-            Uri uri = data.getData();
-            OutputStream out = getContentResolver().openOutputStream(uri);
+        Uri uri = data.getData();
+        if (uri == null) {
+            status.setText("Export location পাওয়া যায়নি। আবার চেষ্টা করো।");
+            return;
+        }
+        if (request == EXPORT_AUDIO
+                && (audioFile == null || !audioFile.exists() || audioFile.length() == 0)) {
+            status.setText("অডিও ফাইল পাওয়া যায়নি। আবার TTS তৈরি করো।");
+            return;
+        }
+        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
             if (out == null) throw new Exception("ফাইল খোলা যায়নি");
             if (request == EXPORT_AUDIO) {
-                if (audioFile == null || !audioFile.exists()) throw new Exception("অডিও ফাইল পাওয়া যায়নি");
-                FileInputStream in = new FileInputStream(audioFile);
-                byte[] buffer = new byte[8192];
-                int count;
-                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-                in.close();
+                try (FileInputStream in = new FileInputStream(audioFile)) {
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                }
             } else {
                 out.write(buildEstimatedSrt(script.getText().toString().trim()).getBytes("UTF-8"));
             }
-            out.close();
+            out.flush();
             status.setText(request == EXPORT_AUDIO
                 ? "WAV narration export সম্পন্ন হয়েছে।"
                 : "Estimated SRT export হয়েছে। ভিডিওর ভয়েসের সঙ্গে timing মিলিয়ে নিও।");
