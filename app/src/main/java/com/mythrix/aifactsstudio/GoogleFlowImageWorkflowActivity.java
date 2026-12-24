@@ -32,7 +32,9 @@ import java.util.regex.Pattern;
 public class GoogleFlowImageWorkflowActivity extends Activity {
     private static final int PICK_IMAGES = 8101;
     private static final int PICK_CHARACTER_REFERENCES = 8102;
-    private EditText storyField, promptsField, sceneNumberField, characterBibleField;
+    private static final int EXPORT_CHARACTER_REFERENCE = 8103;
+    private EditText storyField, promptsField, sceneNumberField, characterBibleField, referenceNumberField;
+    private File pendingReferenceExport;
     private TextView status;
     private final ArrayList<String> scenePrompts = new ArrayList<>();
     private final ArrayList<String> importedPaths = new ArrayList<>();
@@ -87,6 +89,11 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         Button referenceButton = button("চরিত্রের Reference Image Import (একাধিক)");
         referenceButton.setOnClickListener(v -> chooseCharacterReferences());
         page.addView(referenceButton, params());
+        addLabel(page, "যে Character Reference Export করবে তার নম্বর");
+        referenceNumberField = addEdit(page, "1", 1);
+        Button exportReference = button("Reference Image Downloads-এ Export");
+        exportReference.setOnClickListener(v -> exportCharacterReference());
+        page.addView(exportReference, params());
 
         Button generate = button("Gemini দিয়ে Scene Image Prompts তৈরি");
         generate.setOnClickListener(v -> generatePrompts());
@@ -288,7 +295,10 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         try {
             for (Uri uri : selected) {
                 if (characterReferencePaths.size() >= 20) break;
-                String name = "character_ref_" + System.currentTimeMillis() + "_" + copied + ".img";
+                String mime = getContentResolver().getType(uri);
+                String extension = mime != null && mime.toLowerCase(Locale.US).contains("png") ? ".png"
+                        : mime != null && mime.toLowerCase(Locale.US).contains("webp") ? ".webp" : ".jpg";
+                String name = "character_ref_" + System.currentTimeMillis() + "_" + copied + extension;
                 File target = new File(characterReferenceFolder, name);
                 try (InputStream in = getContentResolver().openInputStream(uri);
                      FileOutputStream out = new FileOutputStream(target)) {
@@ -338,6 +348,48 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         return out.toString();
     }
 
+    private void exportCharacterReference() {
+        loadCharacterReferencePaths();
+        int index;
+        try { index = Integer.parseInt(referenceNumberField.getText().toString().trim()); }
+        catch (Exception e) { index = 1; }
+        if (index < 1 || index > characterReferencePaths.size()) {
+            status.setText("Reference number 1 থেকে " + characterReferencePaths.size() + " এর মধ্যে দাও।");
+            return;
+        }
+        pendingReferenceExport = new File(characterReferencePaths.get(index - 1));
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        create.setType("image/*");
+        create.addCategory(Intent.CATEGORY_OPENABLE);
+        create.putExtra(Intent.EXTRA_TITLE, "Mythrix_Character_Reference_" + index + getExtension(pendingReferenceExport.getName()));
+        startActivityForResult(create, EXPORT_CHARACTER_REFERENCE);
+    }
+
+    private String getExtension(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot >= 0 ? name.substring(dot) : ".jpg";
+    }
+
+    private void exportReferenceTo(Uri destination) {
+        if (pendingReferenceExport == null || !pendingReferenceExport.exists()) {
+            status.setText("Export করার reference image পাওয়া যায়নি।");
+            return;
+        }
+        try (InputStream in = new java.io.FileInputStream(pendingReferenceExport);
+             java.io.OutputStream out = getContentResolver().openOutputStream(destination)) {
+            if (out == null) throw new Exception("Downloads location খোলা যায়নি");
+            byte[] buffer = new byte[32 * 1024];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            out.flush();
+            status.setText("Reference image export হয়েছে। এখন Google Flow-তে image upload করে প্রতিটি scene-এ reference হিসেবে ব্যবহার করো।");
+        } catch (Exception e) {
+            status.setText("Reference export ব্যর্থ: " + e.getMessage());
+        } finally {
+            pendingReferenceExport = null;
+        }
+    }
+
     private void chooseImages() {
         parsePrompts();
         if (scenePrompts.isEmpty()) {
@@ -357,6 +409,11 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == EXPORT_CHARACTER_REFERENCE) {
+            if (result == RESULT_OK && data != null && data.getData() != null) exportReferenceTo(data.getData());
+            else pendingReferenceExport = null;
+            return;
+        }
         if ((request != PICK_IMAGES && request != PICK_CHARACTER_REFERENCES) || result != RESULT_OK || data == null) return;
         ArrayList<Uri> selected = new ArrayList<>();
         if (data.getClipData() != null) {
