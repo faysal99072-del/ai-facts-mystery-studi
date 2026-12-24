@@ -19,7 +19,8 @@ import java.util.Locale;
 
 /** Creates a local Hindi narration audio file using the phone's installed TTS engine. */
 public class OfflineNarrationExportActivity extends Activity {
-    private static final int EXPORT_AUDIO = 701;\n    private static final int EXPORT_SRT = 702;
+    private static final int EXPORT_AUDIO = 701;
+    private static final int EXPORT_SRT = 702;
     private TextToSpeech tts;
     private EditText script;
     private TextView status;
@@ -64,6 +65,12 @@ public class OfflineNarrationExportActivity extends Activity {
         create.setAllCaps(false);
         create.setOnClickListener(v -> createAudio());
         page.addView(create);
+
+        Button subtitles = new Button(this);
+        subtitles.setText("ESTIMATED SUBTITLE SRT EXPORT");
+        subtitles.setAllCaps(false);
+        subtitles.setOnClickListener(v -> exportSubtitles());
+        page.addView(subtitles);
 
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
