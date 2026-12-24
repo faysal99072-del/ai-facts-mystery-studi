@@ -350,11 +350,12 @@ public class OfflineNarrationExportActivity extends Activity {
     private void recoverStaleRunningState() {
         android.content.SharedPreferences prefs =
             getSharedPreferences(OfflineNarrationTtsService.PREFS, MODE_PRIVATE);
-        if ("running".equals(prefs.getString("state", "idle"))) {
+        String savedState = prefs.getString("state", "idle");
+        if ("running".equals(savedState) || "paused".equals(savedState)) {
             int previousPid = prefs.getInt("processId", -1);
             if (previousPid != android.os.Process.myPid()) {
                 prefs.edit().putString("state", "failed")
-                    .putString("message", "আগের TTS কাজ চলার সময় Android অ্যাপের process বন্ধ করে দিয়েছিল। নতুন করে TTS শুরু করো।")
+                    .putString("message", "আগের TTS service-এর process বন্ধ হয়ে গেছে। অসম্পূর্ণ কাজটি Resume করা যাবে না; নতুন করে TTS শুরু করো।")
                     .putInt("percent", 0).putInt("done", 0).putInt("total", 0)
                     .putString("outputFile", "").apply();
             }
