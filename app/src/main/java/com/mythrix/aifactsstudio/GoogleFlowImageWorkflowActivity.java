@@ -38,6 +38,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
     private File imageFolder;
     private android.content.SharedPreferences prefs;
     private int targetDurationMinutes = 1;
+    private boolean generatingPrompts = false;
 
     private int dp(int n) {
         return (int) (n * getResources().getDisplayMetrics().density + 0.5f);
@@ -174,6 +175,10 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
     }
 
     private void generatePrompts() {
+        if (generatingPrompts) {
+            status.setText("Gemini আগের Scene Prompt তৈরি করছে। একটু অপেক্ষা করো।");
+            return;
+        }
         String story = storyField.getText().toString().trim();
         if (story.isEmpty()) {
             status.setText("আগে গল্প বা narration দাও।");
@@ -184,6 +189,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             return;
         }
         prefs.edit().putString("story", story).apply();
+        generatingPrompts = true;
         status.setText("Gemini scene অনুযায়ী image prompt তৈরি করছে…");
         new Thread(() -> {
             try {
@@ -200,12 +206,16 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
                 String result = AiProviderClient.generate(this, prompt);
                 runOnUiThread(() -> {
                     promptsField.setText(result);
+                    generatingPrompts = false;
                     parsePrompts();
                     prefs.edit().putString("prompts", result).apply();
                     updateStatus();
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> status.setText("Gemini prompt generation ব্যর্থ: " + e.getMessage()));
+                runOnUiThread(() -> {
+                    generatingPrompts = false;
+                    status.setText("Gemini prompt generation ব্যর্থ: " + e.getMessage());
+                });
             }
         }).start();
     }
