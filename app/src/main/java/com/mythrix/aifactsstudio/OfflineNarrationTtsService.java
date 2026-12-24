@@ -479,6 +479,9 @@ public class OfflineNarrationTtsService extends Service {
             try (RandomAccessFile first = new RandomAccessFile(files.get(0), "r")) {
                 validateWavContainer(first);
                 byte[] expectedFormat = readFormatChunk(first);
+                if (expectedFormat.length < 14) throw new Exception("WAV format chunk অসম্পূর্ণ");
+                int blockAlign = (expectedFormat[12] & 255) | ((expectedFormat[13] & 255) << 8);
+                if (blockAlign <= 0) throw new Exception("WAV audio block alignment সঠিক নয়");
                 dataOffset = findDataOffset(first);
                 if (dataOffset < 12 || dataOffset > first.length()) {
                     throw new Exception("প্রথম WAV ফাইলের header সঠিক নয়");
@@ -505,7 +508,8 @@ public class OfflineNarrationTtsService extends Service {
                             }
                             input.seek(offset - 4);
                             long dataSize = readUInt32(input);
-                            if (dataSize == 0L || dataSize > input.length() - offset) {
+                            if (dataSize == 0L || dataSize > input.length() - offset
+                                    || dataSize % blockAlign != 0L) {
                                 throw new Exception("WAV audio data অসম্পূর্ণ বা ভুল দৈর্ঘ্যের");
                             }
                             if (totalData > 0xFFFFFFFFL - dataSize) {
@@ -522,6 +526,8 @@ public class OfflineNarrationTtsService extends Service {
                             }
                         }
                     }
+                    // RIFF chunks are word-aligned; pad the single merged data chunk if needed.
+                    if ((totalData & 1L) != 0L) out.write(0);
                     out.flush();
                 }
             }
