@@ -203,7 +203,22 @@ public class OfflineNarrationExportActivity extends Activity {
         super.onStop();
     }
 
+    private void recoverStaleRunningState() {
+        android.content.SharedPreferences prefs =
+            getSharedPreferences(OfflineNarrationTtsService.PREFS, MODE_PRIVATE);
+        if ("running".equals(prefs.getString("state", "idle"))) {
+            int previousPid = prefs.getInt("processId", -1);
+            if (previousPid != android.os.Process.myPid()) {
+                prefs.edit().putString("state", "failed")
+                    .putString("message", "আগের TTS কাজ চলার সময় Android অ্যাপের process বন্ধ করে দিয়েছিল। নতুন করে TTS শুরু করো।")
+                    .putInt("percent", 0).putInt("done", 0).putInt("total", 0)
+                    .putString("outputFile", "").apply();
+            }
+        }
+    }
+
     private void restoreTtsState() {
+        recoverStaleRunningState();
         android.content.SharedPreferences prefs = getSharedPreferences(OfflineNarrationTtsService.PREFS, MODE_PRIVATE);
         String state = prefs.getString("state", "idle");
         startedAt = prefs.getLong("startedAt", 0L);
@@ -229,6 +244,7 @@ public class OfflineNarrationExportActivity extends Activity {
     private void createAudio() {
         android.content.SharedPreferences statePrefs =
             getSharedPreferences(OfflineNarrationTtsService.PREFS, MODE_PRIVATE);
+        recoverStaleRunningState();
         String currentState = statePrefs.getString("state", "idle");
         if ("running".equals(currentState)) {
             int percent = statePrefs.getInt("percent", 0);
