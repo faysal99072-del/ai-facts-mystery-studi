@@ -2,7 +2,6 @@ package com.mythrix.aifactsstudio;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.net.Uri;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -192,7 +191,7 @@ public class OneCommandVideoActivity extends Activity {
                 if (reader == null) throw new Exception("ফাইল খোলা যায়নি।");
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    text.append(line).append("\\n");
+                    text.append(line).append("\n");
                     if (text.length() > 2_000_000) throw new Exception("ফাইলটি ২ MB-এর বেশি। ছোট TXT ফাইল ব্যবহার করো।");
                 }
                 runOnUiThread(() -> {
