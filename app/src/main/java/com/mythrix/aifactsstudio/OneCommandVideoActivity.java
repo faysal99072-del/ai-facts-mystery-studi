@@ -452,8 +452,9 @@ public class OneCommandVideoActivity extends Activity {
             "You are the story analyst, original recap writer, continuity editor and video production planner for Mythrix. " +
             "Create a transformative, concise explanation of the supplied source; do not reproduce long passages, dialogue, or panel text. " +
             "Do not invent events or details. If source information is unclear, mark it for review. " +
-            "Write natural creator-style narration in " + (language.isEmpty() ? "Roman Hindi" : language) +
-            ". For Roman Hindi, write Hindi words using Latin letters. Avoid robotic filler. " +
+            "Write natural, easy-to-understand creator-style narration in " + (language.isEmpty() ? "Roman Hindi" : language) +
+            ". STRICT ROMAN HINDI RULE: when the requested language is Roman Hindi, write the narration in spoken Hindi using ONLY Latin letters (A-Z); do not use Devanagari script. Use simple everyday Hindi, natural sentence flow and familiar words. Avoid English sentences and unnecessary Hinglish; keep character names and essential story terms unchanged. " +
+            "For the narration, aim for approximately 110-125 spoken words per minute so the script reasonably matches the requested duration. Start with an accurate curiosity-building hook, explain events in clear chronological order, use smooth transitions, and end naturally with one relevant viewer question. Do not ask viewers to subscribe or like. Avoid robotic filler, repeated phrases, and overly complicated vocabulary. " +
             "Target video duration: " + minutes + " minutes. Creator instruction: " + command +
             "\n\nSOURCE MATERIAL:\n" + source +
             "\n\nReturn these sections in order:\n" +
