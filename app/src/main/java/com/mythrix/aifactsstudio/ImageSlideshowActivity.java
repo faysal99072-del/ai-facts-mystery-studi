@@ -10,6 +10,7 @@ import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileInputStream;
@@ -128,7 +129,10 @@ public class ImageSlideshowActivity extends Activity {
                 "টি imported still image পাওয়া গেছে। Narration audio নির্বাচন করে MP4 export করো।");
         }
 
-        setContentView(page);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(page);
+        setContentView(scroll);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
