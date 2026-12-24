@@ -159,10 +159,10 @@ public class OfflineNarrationExportActivity extends Activity {
             String cue = cues.get(i);
             int words = cue.split("\\s+").length;
             long durationMs = Math.max(1500L, (long)(words * 430.0));
-            srt.append(i + 1).append("\\n")
+            srt.append(i + 1).append("\n")
                 .append(formatSrtTime(elapsedMs)).append(" --> ")
-                .append(formatSrtTime(elapsedMs + durationMs)).append("\\n")
-                .append(cue).append("\\n\\n");
+                .append(formatSrtTime(elapsedMs + durationMs)).append("\n")
+                .append(cue).append("\n\n");
             elapsedMs += durationMs + 120L;
         }
         return srt.toString();
