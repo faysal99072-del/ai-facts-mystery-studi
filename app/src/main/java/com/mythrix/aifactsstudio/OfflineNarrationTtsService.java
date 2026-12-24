@@ -72,7 +72,8 @@ public class OfflineNarrationTtsService extends Service {
         splitIntoChunks(script.trim());
         for (String chunk : chunks) totalChars += chunk.length();
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-            .putString("state", "running").putLong("startedAt", System.currentTimeMillis())
+            .putString("state", "running").putInt("processId", android.os.Process.myPid())
+            .putLong("startedAt", System.currentTimeMillis())
             .putInt("percent", 0).putInt("done", 0).putInt("total", chunks.size())
             .putString("outputFile", "").putString("message", "TTS তৈরি হচ্ছে...").apply();
         startForeground(NOTIFICATION_ID, buildNotification("TTS শুরু হচ্ছে...", 0));
