@@ -73,7 +73,7 @@ public class OfflineNarrationTtsService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        speechRate = intent.getBooleanExtra("fast", false) ? 1.05f : 0.96f;
+        speechRate = intent.getBooleanExtra("fast", false) ? 1.05f : 1.0f;
         speechPitch = Math.max(0.70f, Math.min(1.30f, intent.getFloatExtra("pitch", 1.0f)));
         cancelled = false;
         paused = false;
