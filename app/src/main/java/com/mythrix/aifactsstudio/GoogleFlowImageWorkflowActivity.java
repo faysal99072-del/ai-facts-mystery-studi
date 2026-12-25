@@ -256,8 +256,8 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
                     "Keep all views of the same character identical: face shape, eyes, hairstyle, hair color, skin tone, age presentation, proportions, outfit, accessories and palette. " +
                     "No panels from an existing comic, no text, no labels, no watermark, no speech bubbles, no extra people, no alternate costumes. " +
                     "The output must be suitable as a persistent visual reference for later scenes. Do not create a scene or action; create a neutral model/reference sheet. " +
-                    "CHARACTER BIBLE:\\n" + bible + "\\nCHARACTER PROFILES:\\n" + profiles +
-                    "\\nSOURCE STORY (use only details supported by this text):\\n" + story;
+                    "CHARACTER BIBLE:\n" + bible + "\nCHARACTER PROFILES:\n" + profiles +
+                    "\nSOURCE STORY (use only details supported by this text):\n" + story;
                 String result = AiProviderClient.generate(this, prompt);
                 runOnUiThread(() -> {
                     referenceSheetPromptField.setText(result);
@@ -370,8 +370,8 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
                     "Each prompt must describe one single static frame, not a video, animation, camera movement, or sequence. " +
                     "Use 16:9 landscape composition, cinematic manhwa illustration, clear subject and background, expressive but non-graphic visuals. " +
                     "CHARACTER CONSISTENCY IS CRITICAL. Use this exact CHARACTER BIBLE as the canonical design reference across every scene. Never redesign, beautify, age up/down, change hairstyle, face shape, eye color, skin tone, body proportions, signature accessories or outfit unless the story explicitly changes clothing. Repeat the same concise identity description in every scene where that character appears. Keep secondary characters equally consistent. " +
-                    "CHARACTER BIBLE (user-provided canonical descriptions):\\n" + (characterBible.isEmpty() ? "Create a concise character bible from source details first, then keep it fixed across all scenes." : characterBible) + "\\n" +
-                    "SAVED CHARACTER PROFILES AND GOOGLE FLOW ASSET TAGS (include the matching @asset tag in every relevant scene prompt):\\n" + (selectedProfiles.isEmpty() ? "No saved profile selected. Use the general character bible." : selectedProfiles) + "\\n" +
+                    "CHARACTER BIBLE (user-provided canonical descriptions):\n" + (characterBible.isEmpty() ? "Create a concise character bible from source details first, then keep it fixed across all scenes." : characterBible) + "\n" +
+                    "SAVED CHARACTER PROFILES AND GOOGLE FLOW ASSET TAGS (include the matching @asset tag in every relevant scene prompt):\n" + (selectedProfiles.isEmpty() ? "No saved profile selected. Use the general character bible." : selectedProfiles) + "\n" +
                     "NANO BANANA 3 FOR GOOGLE FLOW: Write prompts specifically for a single high-quality still image. Prioritize stable character identity, clear readable composition, detailed facial features, consistent clothing materials and color palette. " +
                     "REFERENCE IMAGE WORKFLOW: The creator may attach character reference image(s) in Google Flow (Nano Banana 3 supports up to 14 reference images). Treat attached references as the highest-priority visual identity source. Match face, hair, outfit, colors and accessories closely; change only pose, expression, lighting and scene environment as required. Do not claim the app automatically attaches images to Flow. " +
                     "Do not include text, captions, logos, watermarks, or speech bubbles in the image. " +
@@ -397,7 +397,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
     private void parsePrompts() {
         scenePrompts.clear();
         String raw = promptsField == null ? "" : promptsField.getText().toString().trim();
-        Pattern p = Pattern.compile("(?is)SCENE\\s*\\d+\\s*[:.)-]\\s*(.*?)(?=\\n\\s*SCENE\\s*\\d+\\s*[:.)-]|$)");
+        Pattern p = Pattern.compile("(?is)SCENE\\s*\\d+\\s*[:.)-]\\s*(.*?)(?=\n\\s*SCENE\\s*\\d+\\s*[:.)-]|$)");
         Matcher m = p.matcher(raw);
         while (m.find()) {
             String value = m.group(1).trim();
