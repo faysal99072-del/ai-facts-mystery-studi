@@ -18,6 +18,7 @@ public class ProjectLibraryActivity extends Activity {
     private SharedPreferences prefs;
     private EditText nameField;
     private LinearLayout page;
+    private LinearLayout projectList;
     private String currentUrl = "", currentChapter = "", currentNarration = "";
 
     private int dp(int n) {
@@ -82,6 +83,10 @@ public class ProjectLibraryActivity extends Activity {
         help.setPadding(0, dp(10), 0, dp(10));
         page.addView(help);
 
+        projectList = new LinearLayout(this);
+        projectList.setOrientation(LinearLayout.VERTICAL);
+        page.addView(projectList, new LinearLayout.LayoutParams(-1, -2));
+
         showProjects();
         setContentView(scroll);
     }
@@ -127,14 +132,14 @@ public class ProjectLibraryActivity extends Activity {
     }
 
     private void showProjects() {
-        while (page.getChildCount() > 6) page.removeViewAt(5);
+        projectList.removeAllViews();
         JSONArray projects = readProjects();
         if (projects.length() == 0) {
             TextView empty = new TextView(this);
             empty.setText("এখনো কোনো saved project নেই।");
             empty.setTextColor(Color.LTGRAY);
             empty.setPadding(0, dp(12), 0, dp(12));
-            page.addView(empty);
+            projectList.addView(empty);
             return;
         }
         for (int i = 0; i < projects.length(); i++) {
@@ -157,7 +162,7 @@ public class ProjectLibraryActivity extends Activity {
                     .show();
                 return true;
             });
-            page.addView(row, params());
+            projectList.addView(row, params());
         }
     }
 
