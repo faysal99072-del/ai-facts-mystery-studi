@@ -188,7 +188,7 @@ public class OfflineNarrationExportActivity extends Activity {
         page.addView(hint);
 
         script = new EditText(this);
-        script.setHint("Yahan apna final Hindi narration paste karein...");
+        script.setHint("यहाँ साफ़ हिन्दी (देवनागरी) narration paste करें...");
         script.setTextColor(Color.WHITE);
         script.setHintTextColor(Color.GRAY);
         script.setGravity(Gravity.TOP);
@@ -240,9 +240,9 @@ public class OfflineNarrationExportActivity extends Activity {
         page.addView(offlineNote);
 
         fastMode = new CheckBox(this);
-        fastMode.setText("দ্রুত ভয়েস (1.15x) — স্বাভাবিকের চেয়ে দ্রুত narration");
+        fastMode.setText("সামান্য দ্রুত ভয়েস (1.05x) — ডিফল্টে স্বাভাবিক গতি");
         fastMode.setTextColor(Color.WHITE);
-        fastMode.setChecked(true);
+        fastMode.setChecked(false);
         page.addView(fastMode);
 
         TextView pitchLabel = new TextView(this);
@@ -637,9 +637,10 @@ public class OfflineNarrationExportActivity extends Activity {
                     }
                 }
                 java.util.Collections.sort(installedOfflineVoices, (x, y) ->
-                    x.getName().compareToIgnoreCase(y.getName()));
+                    Integer.compare(y.getQuality(), x.getQuality()) != 0 ? Integer.compare(y.getQuality(), x.getQuality()) : Boolean.compare(x.isNetworkConnectionRequired(), y.isNetworkConnectionRequired()));
                 for (Voice voice : installedOfflineVoices) {
-                    labels.add(voice.getName() + "  •  " + voice.getLocale().toLanguageTag()
+                    labels.add((voice.getQuality() >= Voice.QUALITY_HIGH ? "উচ্চ মান • " : "স্ট্যান্ডার্ড • ")
+                        + voice.getName() + "  •  " + voice.getLocale().toLanguageTag()
                         + "  •  Quality " + voice.getQuality());
                 }
             }
@@ -668,7 +669,7 @@ public class OfflineNarrationExportActivity extends Activity {
             if (installedOfflineVoices.isEmpty()) {
                 status.setText("এই ভাষার Offline voice নেই। Android Voice Data Settings থেকে voice data install করো।");
             } else {
-                status.setText("এই ফোনে " + installedOfflineVoices.size() + "টি Offline voice পাওয়া গেছে। পছন্দের voice নির্বাচন করো।");
+                status.setText("এই ফোনে " + installedOfflineVoices.size() + "টি Offline voice পাওয়া গেছে। তালিকায় উচ্চ মানের voice আগে দেখানো হয়েছে; Preview শুনে বেছে নাও।");
             }
         });
     }
