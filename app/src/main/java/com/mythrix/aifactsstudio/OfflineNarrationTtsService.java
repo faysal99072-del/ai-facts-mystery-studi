@@ -185,20 +185,23 @@ public class OfflineNarrationTtsService extends Service {
     private String normalizeForSpeech(String input, String localeTag) {
         if (input == null) return "";
         String text = java.text.Normalizer.normalize(input, java.text.Normalizer.Form.NFC);
-        text = text.replace("\\uFEFF", "").replace("\\u200B", "").replace("\\u200C", "")
-            .replace("\\u200D", "").replace("\\r", "\\n");
-        text = text.replaceAll("(?m)^\\\\s{0,3}#{1,6}\\\\s*", "")
-            .replaceAll("(?m)^\\\\s*[-*•]+\\\\s+", "")
+        text = text.replace(String.valueOf((char)0xFEFF), "")
+            .replace(String.valueOf((char)0x200B), "")
+            .replace(String.valueOf((char)0x200C), "")
+            .replace(String.valueOf((char)0x200D), "")
+            .replace("\r", "\n");
+        text = text.replaceAll("(?m)^\\s{0,3}#{1,6}\\s*", "")
+            .replaceAll("(?m)^\\s*[-*•]+\\s+", "")
             .replace("**", "").replace("__", "");
         // Remove only common production directions, not ordinary explanatory parentheses.
-        text = text.replaceAll("(?i)\\\\[(?:pause|music|background music|sound effect|sfx|visual|scene direction)[^\\\\]]*\\\\]", " ");
-        text = text.replaceAll("[“”]", "\\\"").replace("’", "'").replace("‘", "'");
+        text = text.replaceAll("(?i)\\[(?:pause|music|background music|sound effect|sfx|visual|scene direction)[^\\]]*\\]", " ");
+        text = text.replaceAll("[“”]", "\"").replace("’", "'").replace("‘", "'");
         text = text.replaceAll("[ \\t]+", " ");
         text = text.replaceAll(" *([,;:!?।]) *", "$1 ");
         text = text.replaceAll(" *([.!?।])(?:[.!?।])+", "$1");
         text = text.replaceAll(" *— *", " — ");
-        text = text.replaceAll("\\\\n{3,}", "\\n\\n").trim();
-        text = text.replaceAll("(?m)^\\\\s*[-–—]+\\\\s*$", "");
+        text = text.replaceAll("\\n{3,}", "\n\n").trim();
+        text = text.replaceAll("(?m)^\\s*[-–—]+\\s*$", "");
         return text.trim();
     }
 
