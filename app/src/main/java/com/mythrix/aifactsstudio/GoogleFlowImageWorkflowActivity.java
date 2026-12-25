@@ -33,7 +33,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
     private static final int PICK_IMAGES = 8101;
     private static final int PICK_CHARACTER_REFERENCES = 8102;
     private static final int EXPORT_CHARACTER_REFERENCE = 8103;
-    private EditText storyField, promptsField, sceneNumberField, characterBibleField, referenceNumberField, referenceAssetNameField, characterNameField, characterDescriptionField, sceneCharactersField;
+    private EditText storyField, promptsField, sceneNumberField, characterBibleField, referenceNumberField, referenceAssetNameField, characterNameField, characterDescriptionField, sceneCharactersField, referenceSheetPromptField;
     private TextView characterProfilesStatus;
     private File pendingReferenceExport;
     private TextView status;
@@ -94,6 +94,21 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         Button saveCharacter = button("এই Character Profile Save করো");
         saveCharacter.setOnClickListener(v -> saveCharacterProfile());
         page.addView(saveCharacter, params());
+        Button makeReferencePrompt = button("AI দিয়ে Character Reference Sheet Prompt তৈরি");
+        makeReferencePrompt.setOnClickListener(v -> generateCharacterReferenceSheetPrompt());
+        page.addView(makeReferencePrompt, params());
+        addLabel(page, "AI CHARACTER REFERENCE SHEET PROMPT");
+        referenceSheetPromptField = addEdit(page, "AI-generated character reference sheet prompt এখানে আসবে।", 6);
+        Button copyReferencePrompt = button("Reference Sheet Prompt Copy");
+        copyReferencePrompt.setOnClickListener(v -> {
+            String value = referenceSheetPromptField.getText().toString().trim();
+            if (value.isEmpty()) status.setText("আগে Reference Sheet Prompt তৈরি করো।");
+            else {
+                copyText("Mythrix Character Reference Sheet", value);
+                status.setText("Character Reference Sheet prompt কপি হয়েছে। Flow-তে একবার image তৈরি করো।");
+            }
+        });
+        page.addView(copyReferencePrompt, params());
         characterProfilesStatus = new TextView(this);
         characterProfilesStatus.setTextColor(Color.LTGRAY);
         page.addView(characterProfilesStatus);
@@ -208,6 +223,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         storyField.setText(getIntent().getStringExtra("story_text") == null
                 ? prefs.getString("story", "") : getIntent().getStringExtra("story_text"));
         promptsField.setText(prefs.getString("prompts", ""));
+        if (referenceSheetPromptField != null) referenceSheetPromptField.setText(prefs.getString("reference_sheet_prompt", ""));
         characterBibleField.setText(prefs.getString("character_bible", ""));
         if (sceneCharactersField != null) sceneCharactersField.setText(prefs.getString("scene_characters", ""));
         if (referenceAssetNameField != null) referenceAssetNameField.setText(prefs.getString("reference_asset_name", ""));
@@ -216,6 +232,42 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         loadImportedPaths();
         parsePrompts();
         updateStatus();
+    }
+
+    private void generateCharacterReferenceSheetPrompt() {
+        String story = storyField.getText().toString().trim();
+        String bible = characterBibleField.getText().toString().trim();
+        if (story.isEmpty() && characterProfiles.length() == 0 && bible.isEmpty()) {
+            status.setText("আগে Novel/story অথবা Character Profile দাও।");
+            return;
+        }
+        StringBuilder profiles = new StringBuilder();
+        for (int i = 0; i < characterProfiles.length(); i++) {
+            org.json.JSONObject item = characterProfiles.optJSONObject(i);
+            if (item == null) continue;
+            profiles.append("\n").append(item.optString("name")).append(": ")
+                    .append(item.optString("description"));
+        }
+        status.setText("AI স্থায়ী Character Reference Sheet-এর prompt তৈরি করছে…");
+        new Thread(() -> {
+            try {
+                String prompt = "Create a production-ready GOOGLE FLOW / NANO BANANA STILL-IMAGE PROMPT for a reusable MANHWA CHARACTER MODEL SHEET. " +
+                    "Use a clean neutral light background and one single 16:9 landscape image. Show the SAME character consistently in a large front full-body view, a three-quarter view, a side profile, and three clear face expressions. " +
+                    "Keep all views of the same character identical: face shape, eyes, hairstyle, hair color, skin tone, age presentation, proportions, outfit, accessories and palette. " +
+                    "No panels from an existing comic, no text, no labels, no watermark, no speech bubbles, no extra people, no alternate costumes. " +
+                    "The output must be suitable as a persistent visual reference for later scenes. Do not create a scene or action; create a neutral model/reference sheet. " +
+                    "CHARACTER BIBLE:\\n" + bible + "\\nCHARACTER PROFILES:\\n" + profiles +
+                    "\\nSOURCE STORY (use only details supported by this text):\\n" + story;
+                String result = AiProviderClient.generate(this, prompt);
+                runOnUiThread(() -> {
+                    referenceSheetPromptField.setText(result);
+                    prefs.edit().putString("reference_sheet_prompt", result).apply();
+                    status.setText("Reference Sheet prompt তৈরি ও ফোনে save হয়েছে। এখন Flow-তে একবার image generate করে Character Reference Import করো।");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("Reference prompt তৈরি হয়নি: " + e.getMessage()));
+            }
+        }).start();
     }
 
     private void saveCharacterProfile() {
