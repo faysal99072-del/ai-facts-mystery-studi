@@ -285,6 +285,7 @@ public class OfflineNarrationTtsService extends Service {
                 done.setPackage(getPackageName());
                 done.putExtra("file", outputFile.getAbsolutePath());
                 sendBroadcast(done);
+                cleanupPartFiles();
                 showFinishedNotification();
             } catch (Exception e) {
                 sendError("WAV ফাইল একত্র করা যায়নি: " + e.getMessage());
@@ -479,7 +480,7 @@ public class OfflineNarrationTtsService extends Service {
     }
 
     private void sendError(String message) {
-        cleanupPartFiles();
+        // Keep completed chunk files so the next run can resume after a failure.
         Intent error = new Intent(ACTION_ERROR);
         error.setPackage(getPackageName());
         error.putExtra("message", message);
