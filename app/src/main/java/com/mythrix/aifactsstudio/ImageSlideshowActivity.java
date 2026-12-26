@@ -77,6 +77,7 @@ public class ImageSlideshowActivity extends Activity {
     private int exportHeight = 720;
     private Transformer transformer;
     private File outputFile;
+    private File finalOutputFile;
 
     private int dp(int n) {
         return (int)(n * getResources().getDisplayMetrics().density + 0.5f);
@@ -181,6 +182,12 @@ public class ImageSlideshowActivity extends Activity {
         exportButton.setOnClickListener(v -> chooseOutput());
         page.addView(exportButton);
 
+        Button libraryButton = new Button(this);
+        libraryButton.setText("আমার Final Video Library");
+        libraryButton.setAllCaps(false);
+        libraryButton.setOnClickListener(v -> showFinalVideoLibrary());
+        page.addView(libraryButton);
+
         exportProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         exportProgressBar.setMax(100);
         exportProgressBar.setProgress(0);
@@ -276,11 +283,16 @@ public class ImageSlideshowActivity extends Activity {
             status.setText("একবারে সর্বোচ্চ ৮০টি ছবি ব্যবহার করো, যাতে ফোনে চাপ কম পড়ে।");
             return;
         }
-        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        create.setType("video/mp4");
-        create.addCategory(Intent.CATEGORY_OPENABLE);
-        create.putExtra(Intent.EXTRA_TITLE, "Mythrix_Image_Narration_Slideshow.mp4");
-        startActivityForResult(create, PICK_OUTPUT);
+        File finalFolder = new File(getFilesDir(), "final_videos");
+        if (!finalFolder.exists() && !finalFolder.mkdirs()) {
+            status.setText("App Private Storage-এ Final Video folder তৈরি করা যায়নি।");
+            return;
+        }
+        String fileName = "Mythrix_Final_" +
+            new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
+                .format(new java.util.Date()) + ".mp4";
+        finalOutputFile = new File(finalFolder, fileName);
+        startExport();
     }
 
     private void startExport() {
@@ -579,26 +591,60 @@ public class ImageSlideshowActivity extends Activity {
         }
     }
 
+
+    private void showFinalVideoLibrary() {
+        File folder = new File(getFilesDir(), "final_videos");
+        File[] videos = folder.listFiles((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".mp4"));
+        if (videos == null || videos.length == 0) {
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("Final Video Library")
+                .setMessage("এখনো কোনো Final Video তৈরি হয়নি। ভিডিও Export হলে এখানে থাকবে।")
+                .setPositiveButton("ঠিক আছে", null).show();
+            return;
+        }
+        java.util.Arrays.sort(videos, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        String[] labels = new String[videos.length];
+        for (int i = 0; i < videos.length; i++) {
+            labels[i] = videos[i].getName() + " • " +
+                android.text.format.Formatter.formatShortFileSize(this, videos[i].length());
+        }
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Final Video Library • " + videos.length + "টি")
+            .setItems(labels, (dialog, which) -> {
+                File selected = videos[which];
+                new android.app.AlertDialog.Builder(this)
+                    .setTitle(selected.getName())
+                    .setMessage("App Private Storage\\n" + selected.getAbsolutePath() +
+                        "\\n\\nSize: " + android.text.format.Formatter.formatShortFileSize(this, selected.length()) +
+                        "\\n\\nএই Final Video অ্যাপের ভিতরে সংরক্ষিত থাকবে।")
+                    .setPositiveButton("ঠিক আছে", null).show();
+            })
+            .setNegativeButton("বন্ধ", null).show();
+    }
+
     private void copyResult() {
         new Thread(() -> {
+            if (finalOutputFile == null) throw new Exception("Final Video-এর private path তৈরি হয়নি।");
             try (FileInputStream in = new FileInputStream(outputFile);
-                 OutputStream out = getContentResolver().openOutputStream(outputUri, "w")) {
-                if (out == null) throw new Exception("Export ফাইল খোলা যায়নি।");
+                 OutputStream out = new java.io.FileOutputStream(finalOutputFile)) {
                 byte[] buffer = new byte[64 * 1024];
                 int count;
                 while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
                 out.flush();
+                if (!finalOutputFile.isFile() || finalOutputFile.length() < 1024L) {
+                    throw new Exception("Final MP4 অসম্পূর্ণ; temporary media রাখা হয়েছে।");
+                }
                 runOnUiThread(() -> {
                     getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    status.setText("Slideshow MP4 Export সম্পন্ন • " + exportWidth + "×" + exportHeight + " • 24 FPS। Temporary image ও TTS audio cleanup করা হচ্ছে।");
                     cleanupTemporaryInputs();
-                    status.setText("MP4 Export সফল। App-এর temporary Flow images ও TTS audio মুছে ফেলা হয়েছে; Final MP4 সংরক্ষিত আছে।");
+                    status.setText("Final MP4 App Private Storage-এ সেভ হয়েছে। Temporary images ও narration audio মুছে ফেলা হয়েছে।");
                     exportButton.setEnabled(true);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    status.setText("ফাইল সেভ হয়নি: " + e.getMessage());
+                    status.setText("Final Video সেভ হয়নি: " + e.getMessage() + "। Temporary images/audio রাখা হয়েছে।");
+                    if (finalOutputFile != null && finalOutputFile.exists()) finalOutputFile.delete();
                     exportButton.setEnabled(true);
                 });
             } finally {
