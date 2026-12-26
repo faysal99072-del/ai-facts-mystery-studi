@@ -545,6 +545,7 @@ public class ImageSlideshowActivity extends Activity {
                 while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
                 out.flush();
                 runOnUiThread(() -> {
+                    getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     status.setText("Slideshow MP4 Export সম্পন্ন • " + exportWidth + "×" + exportHeight + " • 24 FPS। ভিডিও চালিয়ে narration ও ছবির timing পরীক্ষা করো।");
                     exportButton.setEnabled(true);
                 });
