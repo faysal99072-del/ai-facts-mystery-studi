@@ -219,6 +219,10 @@ public class ImageSlideshowActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.addView(page);
         setContentView(scroll);
+        if (getIntent().getBooleanExtra("mythrix_auto_choose_output", false)
+                && !imageUris.isEmpty() && audioUri != null) {
+            exportButton.post(() -> chooseOutput());
+        }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
