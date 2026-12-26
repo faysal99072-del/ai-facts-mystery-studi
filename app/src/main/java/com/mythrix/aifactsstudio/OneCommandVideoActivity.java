@@ -143,6 +143,7 @@ public class OneCommandVideoActivity extends Activity {
         flowImageWorkflow.setOnClickListener(v -> {
             String story = extractSection(aiOutput.getText().toString(), 2, 3);
             if (story.isEmpty()) story = sourceField.getText().toString();
+            draftPrefs.edit().putString("last_stage", "FLOW_OPENED").apply();
             Intent flow = new Intent(this, GoogleFlowImageWorkflowActivity.class);
             flow.putExtra("story_text", story);
             try { flow.putExtra("duration_minutes", Integer.parseInt(durationField.getText().toString().trim())); }
@@ -227,6 +228,7 @@ public class OneCommandVideoActivity extends Activity {
         attachProjectAutosave(sourceField, "source");
         attachProjectAutosave(durationField, "duration");
         attachProjectAutosave(languageField, "language");
+        attachProjectAutosave(aiOutput, "aiOutput");
 
         setContentView(scroll);
     }
@@ -389,8 +391,13 @@ public class OneCommandVideoActivity extends Activity {
         sourceField.setText(draftPrefs.getString("source", ""));
         durationField.setText(draftPrefs.getString("duration", "6"));
         languageField.setText(draftPrefs.getString("language", "Roman Hindi"));
+        String savedAiOutput = draftPrefs.getString("aiOutput", "");
+        aiOutput.setText(savedAiOutput);
+        latestAiOutput = savedAiOutput;
         restoringDraft = false;
-        if (!sourceField.getText().toString().trim().isEmpty()) {
+        if (!savedAiOutput.trim().isEmpty()) {
+            status.setText("আগের AI ফলাফল ফিরে এসেছে। TTS বা Flow ধাপ থেকে কাজ চালানো যাবে।");
+        } else if (!sourceField.getText().toString().trim().isEmpty()) {
             status.setText("আগের One-Command প্রজেক্ট ড্রাফট ফিরে এসেছে।");
         }
     }
@@ -414,6 +421,7 @@ public class OneCommandVideoActivity extends Activity {
                 .putString("source", sourceField.getText().toString())
                 .putString("duration", durationField.getText().toString())
                 .putString("language", languageField.getText().toString())
+                .putString("aiOutput", aiOutput.getText().toString())
                 .apply();
         }
         super.onPause();
@@ -487,12 +495,21 @@ public class OneCommandVideoActivity extends Activity {
                     aiGenerating = false;
                     latestAiOutput = result;
                     aiOutput.setText(result);
-                    status.setText("AI generation সম্পন্ন। ফলাফল দেখে যাচাই করে নাও; এখনো MP4 render হয়নি।");
+                    draftPrefs.edit()
+                        .putString("aiOutput", result)
+                        .putString("last_stage", "AI_READY")
+                        .putString("last_error", "")
+                        .apply();
+                    status.setText("AI generation সম্পন্ন। ফলাফল স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়েছে; এখনো MP4 render হয়নি।");
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     aiGenerating = false;
-                    status.setText("AI generation ব্যর্থ: " + e.getMessage());
+                    draftPrefs.edit()
+                        .putString("last_stage", "AI_FAILED")
+                        .putString("last_error", String.valueOf(e.getMessage()))
+                        .apply();
+                    status.setText("AI generation ব্যর্থ: " + e.getMessage() + "। আগের সংরক্ষিত ফলাফল অক্ষত আছে।");
                 });
             }
         }).start();
@@ -514,6 +531,7 @@ public class OneCommandVideoActivity extends Activity {
             status.setText("AI ফলাফলে 2 নম্বর Narration Script section পাওয়া যায়নি। AI output আবার তৈরি করো বা script আলাদা করে দাও।");
             return;
         }
+        draftPrefs.edit().putString("last_stage", "TTS_OPENED").apply();
         Intent intent = new Intent(this, OfflineNarrationExportActivity.class);
         intent.putExtra("mythrix_narration", narration);
         startActivity(intent);
