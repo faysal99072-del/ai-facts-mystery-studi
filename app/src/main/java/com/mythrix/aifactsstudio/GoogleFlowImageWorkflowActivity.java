@@ -179,7 +179,11 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         importImages.setOnClickListener(v -> chooseImages());
         page.addView(importImages, params());
 
-        Button editor = button("Imported Images + Story → Offline TTS / Video Workspace");
+        Button startProduction = button("TTS তৈরি + ছবি দিয়ে MP4 বানানো শুরু");
+        startProduction.setOnClickListener(v -> startTtsAndAutoEdit());
+        page.addView(startProduction, params());
+
+        Button editor = button("Advanced Offline Video Workspace");
         editor.setOnClickListener(v -> openEditor());
         page.addView(editor, params());
 
@@ -709,6 +713,28 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
                 importedPaths.size() + "\nMissing images: " +
                 Math.max(0, scenePrompts.size() - importedPaths.size()) +
                 "\nঅবস্থা: Prompt Ready / Image Imported আলাদা করে গণনা করা হচ্ছে।");
+    }
+
+    private void startTtsAndAutoEdit() {
+        loadImportedPaths();
+        String narration = storyField.getText().toString().trim();
+        if (narration.isEmpty()) {
+            status.setText("Narration script পাওয়া যায়নি। One-Command থেকে সম্পূর্ণ narration পাঠাও।");
+            return;
+        }
+        if (importedPaths.isEmpty()) {
+            status.setText("আগে Google Flow থেকে তৈরি scene images import করো।");
+            return;
+        }
+        if (importedPaths.size() < scenePrompts.size()) {
+            status.setText("সতর্কতা: " + importedPaths.size() + "/" + scenePrompts.size()
+                    + "টি scene image আছে। বাকি ছবি ছাড়া এগোলে কিছু দৃশ্য বাদ পড়বে।");
+        }
+        Intent tts = new Intent(this, OfflineNarrationExportActivity.class);
+        tts.putExtra("mythrix_narration", narration);
+        tts.putExtra("mythrix_auto_slideshow_after_tts", true);
+        tts.putStringArrayListExtra("mythrix_image_paths", new ArrayList<>(importedPaths));
+        startActivity(tts);
     }
 
     private void openEditor() {
