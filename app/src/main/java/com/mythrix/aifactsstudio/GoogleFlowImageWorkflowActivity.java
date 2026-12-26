@@ -23,6 +23,10 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import android.os.Handler;
+import android.os.Looper;
 
 /**
  * Google Flow image handoff: Gemini writes still-image prompts; the creator
@@ -46,6 +50,9 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
     private android.content.SharedPreferences prefs;
     private int targetDurationMinutes = 1;
     private boolean generatingPrompts = false;
+    private final ExecutorService imageImportExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private boolean imageImportRunning = false;
 
     private int dp(int n) {
         return (int) (n * getResources().getDisplayMetrics().density + 0.5f);
@@ -601,31 +608,68 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             importCharacterReferences(selected);
             return;
         }
-        int copied = 0;
-        try {
-            for (Uri uri : selected) {
-                if (importedPaths.size() >= 240 || importedPaths.size() >= scenePrompts.size()) break;
-                int scene = firstMissingScene();
-                if (scene < 1) break;
+        startImageImport(selected);
+    }
+
+    /** Copy selected Flow images off the UI thread so narration can continue in background. */
+    private void startImageImport(ArrayList<Uri> selected) {
+        if (imageImportRunning) {
+            status.setText("আগের Image Import কাজটি এখনো চলছে।");
+            return;
+        }
+        final ArrayList<Uri> work = new ArrayList<>(selected);
+        final int firstScene = firstMissingScene();
+        final int available = Math.max(0, Math.min(240 - importedPaths.size(), scenePrompts.size() - importedPaths.size()));
+        if (firstScene < 1 || available == 0) {
+            status.setText("সব Scene Image ইতিমধ্যে Import করা হয়েছে।");
+            return;
+        }
+        imageImportRunning = true;
+        status.setText("Image Import শুরু হয়েছে। তুমি চাইলে এই সময় Offline TTS কাজও চালাতে পারবে।");
+        imageImportExecutor.execute(() -> {
+            int copied = 0;
+            String error = "";
+            for (Uri uri : work) {
+                if (copied >= available) break;
+                int scene = firstScene + copied;
                 File target = new File(imageFolder, String.format(Locale.US, "scene_%03d.jpg", scene));
+                File temporary = new File(imageFolder, target.getName() + ".pending");
                 try (InputStream in = getContentResolver().openInputStream(uri);
-                     FileOutputStream out = new FileOutputStream(target)) {
+                     FileOutputStream out = new FileOutputStream(temporary)) {
                     if (in == null) throw new Exception("ছবি পড়া যায়নি");
-                    byte[] buffer = new byte[32 * 1024];
+                    byte[] buffer = new byte[16 * 1024];
                     int count;
                     while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
                     out.flush();
+                    if (target.exists() && !target.delete()) throw new Exception("পুরোনো Scene Image বদলানো যায়নি");
+                    if (!temporary.renameTo(target)) throw new Exception("Import করা ছবি Save করা যায়নি");
+                    copied++;
+                } catch (Exception e) {
+                    if (temporary.exists()) temporary.delete();
+                    error = e.getMessage() == null ? "অজানা সমস্যা" : e.getMessage();
+                    break;
                 }
-                importedPaths.add(target.getAbsolutePath());
-                copied++;
             }
-            saveImportedPaths();
-            updateStatus();
-            Toast.makeText(this, copied + "টি ছবি app storage-এ import হয়েছে।", Toast.LENGTH_LONG).show();
-        } catch (Exception e) {
-            updateStatus();
-            status.setText("কিছু ছবি import হয়নি: " + e.getMessage());
-        }
+            final int completed = copied;
+            final String failure = error;
+            mainHandler.post(() -> {
+                imageImportRunning = false;
+                saveImportedPaths();
+                updateStatus();
+                if (failure.isEmpty()) {
+                    status.setText(completed + "টি ছবি Import সম্পন্ন। Offline TTS-ও আলাদাভাবে চলতে পারে।");
+                    Toast.makeText(this, completed + "টি ছবি app storage-এ import হয়েছে।", Toast.LENGTH_LONG).show();
+                } else {
+                    status.setText(completed + "টি ছবি Import হয়েছে; পরের ছবিতে সমস্যা: " + failure);
+                }
+            });
+        });
+    }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        // Let an already-running copy finish; do not interrupt a partially copied file.
+        imageImportExecutor.shutdown();
     }
 
     private int firstMissingScene() {
