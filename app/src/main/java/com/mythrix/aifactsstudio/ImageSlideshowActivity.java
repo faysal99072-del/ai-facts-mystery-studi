@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.content.ContentValues;
+import android.provider.MediaStore;
+import android.os.Build;
 import android.media.MediaMetadataRetriever;
 import android.os.Bundle;
 import android.os.Handler;
@@ -622,30 +625,72 @@ public class ImageSlideshowActivity extends Activity {
             .setNegativeButton("বন্ধ", null).show();
     }
 
+    /**
+     * Publishes the completed MP4 to the phone's public Movies/Mythrix folder.
+     * MediaStore makes the file visible in Android 10+ file managers without
+     * broad storage permission. Older Android versions keep the private copy.
+     */
+    private Uri publishToPhoneMovies(File source) throws Exception {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            throw new Exception("এই Android সংস্করণে public Movies export-এর জন্য অতিরিক্ত storage permission প্রয়োজন। Private copy রাখা হয়েছে।");
+        }
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Video.Media.DISPLAY_NAME, source.getName());
+        values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+        values.put(MediaStore.Video.Media.RELATIVE_PATH,
+            android.os.Environment.DIRECTORY_MOVIES + "/Mythrix");
+        values.put(MediaStore.Video.Media.IS_PENDING, 1);
+        Uri collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        Uri savedUri = getContentResolver().insert(collection, values);
+        if (savedUri == null) throw new Exception("Movies/Mythrix ফোল্ডারে MP4 তৈরি করা যায়নি।");
+        boolean published = false;
+        try {
+            try (FileInputStream in = new FileInputStream(source);
+                 OutputStream out = getContentResolver().openOutputStream(savedUri, "w")) {
+                if (out == null) throw new Exception("File Manager-এ লেখার stream পাওয়া যায়নি।");
+                byte[] buffer = new byte[64 * 1024];
+                int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                out.flush();
+            }
+            ContentValues ready = new ContentValues();
+            ready.put(MediaStore.Video.Media.IS_PENDING, 0);
+            int updated = getContentResolver().update(savedUri, ready, null, null);
+            if (updated <= 0) throw new Exception("MP4 File Manager-এ publish করা যায়নি।");
+            published = true;
+            return savedUri;
+        } finally {
+            if (!published) {
+                try { getContentResolver().delete(savedUri, null, null); } catch (Exception ignored) {}
+            }
+        }
+    }
+
     private void copyResult() {
         new Thread(() -> {
             try {
                 if (finalOutputFile == null) throw new Exception("Final Video-এর private path তৈরি হয়নি।");
                 try (FileInputStream in = new FileInputStream(outputFile);
                      OutputStream out = new java.io.FileOutputStream(finalOutputFile)) {
-                byte[] buffer = new byte[64 * 1024];
-                int count;
-                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-                out.flush();
+                    byte[] buffer = new byte[64 * 1024];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    out.flush();
+                }
                 if (!finalOutputFile.isFile() || finalOutputFile.length() < 1024L) {
                     throw new Exception("Final MP4 অসম্পূর্ণ; temporary media রাখা হয়েছে।");
                 }
-                    runOnUiThread(() -> {
-                        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                        cleanupTemporaryInputs();
-                        status.setText("Final MP4 App Private Storage-এ সেভ হয়েছে। Temporary images ও narration audio মুছে ফেলা হয়েছে।");
-                        exportButton.setEnabled(true);
-                    });
-                }
+                Uri publicVideoUri = publishToPhoneMovies(finalOutputFile);
+                runOnUiThread(() -> {
+                    getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    cleanupTemporaryInputs();
+                    status.setText("সম্পূর্ণ ভিডিও File Manager → Movies → Mythrix-এ সেভ হয়েছে। Temporary images ও narration audio মুছে ফেলা হয়েছে।");
+                    exportButton.setEnabled(true);
+                });
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    status.setText("Final Video সেভ হয়নি: " + e.getMessage() + "। Temporary images/audio রাখা হয়েছে।");
+                    status.setText("File Manager-এ Final Video সেভ হয়নি: " + e.getMessage() + "। Temporary images/audio রাখা হয়েছে।");
                     if (finalOutputFile != null && finalOutputFile.exists()) finalOutputFile.delete();
                     exportButton.setEnabled(true);
                 });
