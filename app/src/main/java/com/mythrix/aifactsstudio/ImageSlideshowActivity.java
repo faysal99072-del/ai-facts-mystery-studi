@@ -35,6 +35,7 @@ import java.util.Locale;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.effect.Presentation;
+import androidx.media3.effect.ScaleAndRotateTransformation;
 import androidx.media3.effect.TextOverlay;
 import androidx.media3.effect.OverlayEffect;
 import androidx.media3.effect.StaticOverlaySettings;
@@ -324,6 +325,14 @@ public class ImageSlideshowActivity extends Activity {
                 ArrayList<androidx.media3.common.Effect> videoEffects = new ArrayList<>();
                 videoEffects.add(Presentation.createForWidthAndHeight(
                     exportWidth, exportHeight, Presentation.LAYOUT_SCALE_TO_FIT));
+                // Lightweight automatic visual variation: alternate a subtle static
+                // push-in on every second still scene without allocating extra frames.
+                // Keep the scale modest for mid-range Android devices.
+                if (sceneIndex % 2 == 1) {
+                    videoEffects.add(new ScaleAndRotateTransformation.Builder()
+                        .setScale(1.06f, 1.06f)
+                        .build());
+                }
                 if (!subtitleCues.isEmpty()) {
                     videoEffects.add(new OverlayEffect(java.util.Collections.singletonList(
                         new SrtTextOverlay(subtitleCues, sceneStartMs))));
