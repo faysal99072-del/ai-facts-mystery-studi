@@ -670,10 +670,9 @@ public class OfflineNarrationTtsService extends Service {
     @Override public void onDestroy() {
         android.content.SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         if ("running".equals(prefs.getString("state", "idle"))) {
-            sendError("TTS service অপ্রত্যাশিতভাবে বন্ধ হয়েছে। আবার TTS শুরু করো।");
-            for (File file : partFiles) {
-                if (file != null && file.exists()) file.delete();
-            }
+            // Preserve completed WAV chunks and their checkpoint. A later ACTION_START
+            // with the same normalized script can validate and reuse these files.
+            sendError("TTS service অপ্রত্যাশিতভাবে বন্ধ হয়েছে। সংরক্ষিত অংশ থেকে আবার শুরু করা যাবে।");
         }
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         wakeLock = null;
