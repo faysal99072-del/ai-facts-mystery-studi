@@ -91,12 +91,15 @@ public class OfflineNarrationTtsService extends Service {
             return START_NOT_STICKY;
         }
         splitIntoChunks(cleanScript);
+        restoreCompletedChunks(cleanScript);
         for (String chunk : chunks) totalChars += chunk.length();
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putString("state", "running").putInt("processId", android.os.Process.myPid())
             .putLong("startedAt", System.currentTimeMillis())
-            .putInt("percent", 0).putInt("done", 0).putInt("total", chunks.size())
-            .putString("outputFile", "").putString("message", "TTS তৈরি হচ্ছে...").apply();
+            .putInt("percent", getPercent()).putInt("done", current).putInt("total", chunks.size())
+            .putString("scriptHash", String.valueOf(cleanScript.hashCode()))
+            .putString("chunksJson", chunksToJson())
+            .putString("outputFile", "").putString("message", current > 0 ? "আগের TTS কাজ থেকে Resume হচ্ছে..." : "TTS তৈরি হচ্ছে...").commit();
         startForeground(NOTIFICATION_ID, buildNotification("TTS শুরু হচ্ছে...", 0));
         PowerManager power = (PowerManager)getSystemService(POWER_SERVICE);
         if (power != null) {
@@ -157,6 +160,7 @@ public class OfflineNarrationTtsService extends Service {
                     synthesisInFlight = false;
                     if (current < chunks.size()) completedChars += chunks.get(current).length();
                     current++;
+                    persistChunkCheckpoint();
                     broadcastProgress();
                     if (pauseRequested) {
                         paused = true;
@@ -288,8 +292,16 @@ public class OfflineNarrationTtsService extends Service {
             finishService();
             return;
         }
-        File part = new File(getCacheDir(), "mythrix_tts_part_" + current + "_" + System.currentTimeMillis() + ".wav");
-        partFiles.add(part);
+        File tempDir = new File(getFilesDir(), "narration_temp");
+        if (!tempDir.exists() && !tempDir.mkdirs()) {
+            sendError("TTS recovery folder তৈরি করা যায়নি।");
+            finishService();
+            return;
+        }
+        File part = new File(tempDir, "mythrix_tts_part_" + current + ".wav");
+        if (part.exists()) part.delete();
+        if (partFiles.size() == current) partFiles.add(part);
+        else if (partFiles.size() > current) partFiles.set(current, part);
         synthesisInFlight = true;
         int result = tts.synthesizeToFile(chunks.get(current), null, part, "MYTHRIX_PART_" + current);
         if (result == TextToSpeech.ERROR) {
@@ -420,6 +432,45 @@ public class OfflineNarrationTtsService extends Service {
         updateNotification(message, getPercent());
     }
 
+    private String chunksToJson() {
+        org.json.JSONArray array = new org.json.JSONArray();
+        for (String chunk : chunks) array.put(chunk);
+        return array.toString();
+    }
+
+    private void restoreCompletedChunks(String script) {
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String oldState = prefs.getString("state", "");
+        String oldHash = prefs.getString("scriptHash", "");
+        if (!String.valueOf(script.hashCode()).equals(oldHash) ||
+                !("running".equals(oldState) || "paused".equals(oldState) || "failed".equals(oldState))) return;
+        try {
+            org.json.JSONArray saved = new org.json.JSONArray(prefs.getString("chunksJson", "[]"));
+            if (saved.length() != chunks.size()) return;
+            for (int i = 0; i < chunks.size(); i++) if (!chunks.get(i).equals(saved.getString(i))) return;
+            int requestedDone = Math.max(0, Math.min(chunks.size(), prefs.getInt("done", 0)));
+            File tempDir = new File(getFilesDir(), "narration_temp");
+            for (int i = 0; i < requestedDone; i++) {
+                File part = new File(tempDir, "mythrix_tts_part_" + i + ".wav");
+                if (!part.isFile() || part.length() < 44L) break;
+                partFiles.add(part);
+                completedChars += chunks.get(i).length();
+                current++;
+            }
+            for (int i = current; i < requestedDone; i++) {
+                File stale = new File(tempDir, "mythrix_tts_part_" + i + ".wav");
+                if (stale.exists()) stale.delete();
+            }
+        } catch (Exception ignored) { current = 0; completedChars = 0L; partFiles.clear(); }
+    }
+
+    private void persistChunkCheckpoint() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString("state", "running").putInt("done", current)
+            .putInt("total", chunks.size()).putInt("percent", getPercent())
+            .putString("chunksJson", chunksToJson())
+            .putString("message", "TTS recovery checkpoint সংরক্ষিত।").commit();
+    }
     private void cleanupPartFiles() {
         for (File file : partFiles) {
             if (file != null && file.exists()) file.delete();
