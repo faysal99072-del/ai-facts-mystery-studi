@@ -149,17 +149,24 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         copyAll.setOnClickListener(v -> copyAllPrompts());
         page.addView(copyAll, params());
 
-        Button openFlow = button("Google Flow খুলুন • Nano Banana 3");
+        Button openFlow = button("Google Flow খুলুন • Browser বেছে নিন");
         openFlow.setOnClickListener(v -> {
             try {
                 Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://labs.google/fx/tools/flow"));
-                startActivity(open);
-                status.setText("Google Flow খোলা হয়েছে। Project খুলে generation type Image, model Nano Banana 3 নির্বাচন করো। Reference Image attach করে prompt paste করো, তারপর Generate Image চাপো।");
+                Intent chooser = Intent.createChooser(open, "Google Flow কোন Browser-এ খুলবে?");
+                startActivity(chooser);
+                status.setText("Browser বেছে নাও—Mises থাকলে Mises, না হলে Chrome বা অন্য সমর্থিত browser। Flow-তে sign in করে Image mode খোলো। Prompt কপি করে paste করো; তৈরি ছবি একাধিক নির্বাচন করে Import করতে পারবে।");
             } catch (Exception e) {
                 status.setText("Google Flow খোলা যায়নি: " + e.getMessage());
             }
         });
         page.addView(openFlow, params());
+
+        TextView browserHelperTip = new TextView(this);
+        browserHelperTip.setText("BROWSER HELPER: Mises Browser-এ extension চালানো সম্ভব হলেও Flow-এর সব কাজ extension দিয়ে স্বয়ংক্রিয় হবে—এমন নিশ্চয়তা নেই। তাই Mythrix সরাসরি Flow-এর private page নিয়ন্ত্রণ করবে না। Browser chooser দিয়ে Mises/Chrome খুলবে, prompt copy করবে, আর একাধিক ছবি একসঙ্গে Import করবে।");
+        browserHelperTip.setTextColor(Color.LTGRAY);
+        browserHelperTip.setPadding(0, dp(4), 0, dp(10));
+        page.addView(browserHelperTip);
 
         Button importImages = button("Flow থেকে তৈরি ছবি Import (একাধিক)");
         importImages.setOnClickListener(v -> chooseImages());
