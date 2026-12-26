@@ -125,6 +125,7 @@ public class OfflineNarrationExportActivity extends Activity {
                             editor.putStringArrayListExtra("mythrix_image_paths", images);
                             editor.putExtra("mythrix_audio_path", audioFile.getAbsolutePath());
                             editor.putExtra("mythrix_auto_audio", true);
+                            editor.putExtra("mythrix_auto_choose_output", true);
                             startActivity(editor);
                             finish();
                         }
