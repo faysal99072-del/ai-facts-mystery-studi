@@ -535,6 +535,41 @@ public class ImageSlideshowActivity extends Activity {
         }
     }
 
+    /**
+     * Delete only Mythrix-owned temporary inputs after the MP4 has been
+     * successfully copied to the user's chosen destination. SAF/content URIs
+     * and user-owned files are deliberately left untouched.
+     */
+    private void cleanupTemporaryInputs() {
+        try {
+            File privateRoot = getFilesDir().getCanonicalFile();
+            File flowImages = new File(getFilesDir(), "flow_scene_images").getCanonicalFile();
+            if (flowImages.getPath().startsWith(privateRoot.getPath() + File.separator)) {
+                deleteChildren(flowImages);
+            }
+
+            if (audioUri != null && "file".equalsIgnoreCase(audioUri.getScheme())) {
+                File audio = new File(audioUri.getPath()).getCanonicalFile();
+                File narrationRoot = new File(getFilesDir(), "narration").getCanonicalFile();
+                if (audio.getPath().startsWith(narrationRoot.getPath() + File.separator)
+                        && audio.isFile()) {
+                    audio.delete();
+                }
+            }
+        } catch (Exception ignored) {
+            // Cleanup is best-effort; never invalidate a successfully exported MP4.
+        }
+    }
+
+    private void deleteChildren(File directory) {
+        File[] children = directory.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            if (child.isDirectory()) deleteChildren(child);
+            if (child.exists()) child.delete();
+        }
+    }
+
     private void copyResult() {
         new Thread(() -> {
             try (FileInputStream in = new FileInputStream(outputFile);
@@ -546,7 +581,9 @@ public class ImageSlideshowActivity extends Activity {
                 out.flush();
                 runOnUiThread(() -> {
                     getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    status.setText("Slideshow MP4 Export সম্পন্ন • " + exportWidth + "×" + exportHeight + " • 24 FPS। ভিডিও চালিয়ে narration ও ছবির timing পরীক্ষা করো।");
+                    status.setText("Slideshow MP4 Export সম্পন্ন • " + exportWidth + "×" + exportHeight + " • 24 FPS। Temporary image ও TTS audio cleanup করা হচ্ছে।");
+                    cleanupTemporaryInputs();
+                    status.setText("MP4 Export সফল। App-এর temporary Flow images ও TTS audio মুছে ফেলা হয়েছে; Final MP4 সংরক্ষিত আছে।");
                     exportButton.setEnabled(true);
                 });
             } catch (Exception e) {
