@@ -542,10 +542,15 @@ public class ImageSlideshowActivity extends Activity {
      */
     private void cleanupTemporaryInputs() {
         try {
-            File privateRoot = getFilesDir().getCanonicalFile();
             File flowImages = new File(getFilesDir(), "flow_scene_images").getCanonicalFile();
-            if (flowImages.getPath().startsWith(privateRoot.getPath() + File.separator)) {
-                deleteChildren(flowImages);
+            for (Uri imageUri : imageUris) {
+                if (imageUri != null && "file".equalsIgnoreCase(imageUri.getScheme())) {
+                    File imageFile = new File(imageUri.getPath()).getCanonicalFile();
+                    if (imageFile.getPath().startsWith(flowImages.getPath() + File.separator)
+                            && imageFile.isFile()) {
+                        imageFile.delete();
+                    }
+                }
             }
 
             if (audioUri != null && "file".equalsIgnoreCase(audioUri.getScheme())) {
@@ -558,15 +563,6 @@ public class ImageSlideshowActivity extends Activity {
             }
         } catch (Exception ignored) {
             // Cleanup is best-effort; never invalidate a successfully exported MP4.
-        }
-    }
-
-    private void deleteChildren(File directory) {
-        File[] children = directory.listFiles();
-        if (children == null) return;
-        for (File child : children) {
-            if (child.isDirectory()) deleteChildren(child);
-            if (child.exists()) child.delete();
         }
     }
 
