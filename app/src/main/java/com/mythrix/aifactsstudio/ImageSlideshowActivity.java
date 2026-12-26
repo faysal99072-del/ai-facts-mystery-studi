@@ -71,8 +71,9 @@ public class ImageSlideshowActivity extends Activity {
     private final ProgressHolder progressHolder = new ProgressHolder();
     private Runnable progressPoller;
     private RadioGroup resolutionGroup;
-    private int exportWidth = 1920;
-    private int exportHeight = 1080;
+    // HD defaults reduce memory and encoder load on mid-range phones.
+    private int exportWidth = 1280;
+    private int exportHeight = 720;
     private Transformer transformer;
     private File outputFile;
 
@@ -154,7 +155,7 @@ public class ImageSlideshowActivity extends Activity {
         hd.setId(720);
         resolutionGroup.addView(fullHd);
         resolutionGroup.addView(hd);
-        fullHd.setChecked(true);
+        hd.setChecked(true);
         resolutionGroup.setOnCheckedChangeListener((group, checkedId) -> {
             if (checkedId == 720) {
                 exportWidth = 1280;
@@ -328,7 +329,7 @@ public class ImageSlideshowActivity extends Activity {
                         new SrtTextOverlay(subtitleCues, sceneStartMs))));
                 }
                 EditedMediaItem edited = new EditedMediaItem.Builder(image)
-                    .setFrameRate(30)
+                    .setFrameRate(24)
                     .setEffects(new Effects(java.util.Collections.emptyList(), videoEffects))
                     .build();
                 videoBuilder.addItem(edited);
@@ -354,6 +355,7 @@ public class ImageSlideshowActivity extends Activity {
                     }
                     @Override public void onError(Composition failed, ExportResult result, ExportException error) {
                         runOnUiThread(() -> {
+                            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                             status.setText("MP4 তৈরি হয়নি: " + error.getMessage());
                             exportButton.setEnabled(true);
                         });
@@ -361,10 +363,12 @@ public class ImageSlideshowActivity extends Activity {
                     }
                 })
                 .build();
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             transformer.start(composition, outputFile.getAbsolutePath());
             startProgressPolling();
         } catch (Exception e) {
             stopProgressPolling();
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             status.setText("রেন্ডার শুরু করা যায়নি: " + e.getMessage());
             exportButton.setEnabled(true);
         }
@@ -487,8 +491,17 @@ public class ImageSlideshowActivity extends Activity {
 
         @Override public SpannableString getText(long presentationTimeUs) {
             long globalMs = sceneStartMs + presentationTimeUs / 1000L;
-            for (SubtitleCue cue : cues) {
-                if (globalMs >= cue.startMs && globalMs < cue.endMs) {
+            // Cues are sorted; binary search avoids scanning all subtitles on every frame.
+            int low = 0;
+            int high = cues.size() - 1;
+            while (low <= high) {
+                int mid = low + ((high - low) / 2);
+                SubtitleCue cue = cues.get(mid);
+                if (globalMs < cue.startMs) {
+                    high = mid - 1;
+                } else if (globalMs >= cue.endMs) {
+                    low = mid + 1;
+                } else {
                     SpannableString styled = new SpannableString(cue.text);
                     if (styled.length() > 0) {
                         styled.setSpan(new ForegroundColorSpan(Color.WHITE), 0, styled.length(),
@@ -532,11 +545,12 @@ public class ImageSlideshowActivity extends Activity {
                 while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
                 out.flush();
                 runOnUiThread(() -> {
-                    status.setText("Slideshow MP4 Export সম্পন্ন • " + exportWidth + "×" + exportHeight + " • 30 FPS। ভিডিও চালিয়ে narration ও ছবির timing পরীক্ষা করো।");
+                    status.setText("Slideshow MP4 Export সম্পন্ন • " + exportWidth + "×" + exportHeight + " • 24 FPS। ভিডিও চালিয়ে narration ও ছবির timing পরীক্ষা করো।");
                     exportButton.setEnabled(true);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
+                    getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     status.setText("ফাইল সেভ হয়নি: " + e.getMessage());
                     exportButton.setEnabled(true);
                 });
