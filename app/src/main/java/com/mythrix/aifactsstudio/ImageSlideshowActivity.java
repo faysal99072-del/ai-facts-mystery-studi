@@ -624,9 +624,10 @@ public class ImageSlideshowActivity extends Activity {
 
     private void copyResult() {
         new Thread(() -> {
-            if (finalOutputFile == null) throw new Exception("Final Video-এর private path তৈরি হয়নি।");
-            try (FileInputStream in = new FileInputStream(outputFile);
-                 OutputStream out = new java.io.FileOutputStream(finalOutputFile)) {
+            try {
+                if (finalOutputFile == null) throw new Exception("Final Video-এর private path তৈরি হয়নি।");
+                try (FileInputStream in = new FileInputStream(outputFile);
+                     OutputStream out = new java.io.FileOutputStream(finalOutputFile)) {
                 byte[] buffer = new byte[64 * 1024];
                 int count;
                 while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
@@ -634,12 +635,13 @@ public class ImageSlideshowActivity extends Activity {
                 if (!finalOutputFile.isFile() || finalOutputFile.length() < 1024L) {
                     throw new Exception("Final MP4 অসম্পূর্ণ; temporary media রাখা হয়েছে।");
                 }
-                runOnUiThread(() -> {
-                    getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    cleanupTemporaryInputs();
-                    status.setText("Final MP4 App Private Storage-এ সেভ হয়েছে। Temporary images ও narration audio মুছে ফেলা হয়েছে।");
-                    exportButton.setEnabled(true);
-                });
+                    runOnUiThread(() -> {
+                        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                        cleanupTemporaryInputs();
+                        status.setText("Final MP4 App Private Storage-এ সেভ হয়েছে। Temporary images ও narration audio মুছে ফেলা হয়েছে।");
+                        exportButton.setEnabled(true);
+                    });
+                }
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
