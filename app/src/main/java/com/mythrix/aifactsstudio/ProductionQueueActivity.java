@@ -66,6 +66,9 @@ public class ProductionQueueActivity extends Activity {
                 Button retry = new Button(this); retry.setText("Retry failed");
                 retry.setOnClickListener(v -> { try { ProjectQueueStore.retry(this, id); render(); } catch (Exception e) { status.setText(e.getMessage()); } });
                 actions.addView(retry, new LinearLayout.LayoutParams(0, -2, 1)); list.addView(actions);
+                Button openStage = new Button(this); openStage.setText("Open current production tool");
+                openStage.setAllCaps(false); openStage.setOnClickListener(v -> openStageTool(id));
+                list.addView(openStage, new LinearLayout.LayoutParams(-1, -2));
             }
         } catch (Exception e) { status.setText("Queue could not be loaded: " + e.getMessage()); }
     }
@@ -83,4 +86,32 @@ public class ProductionQueueActivity extends Activity {
             }
         } catch (Exception e) { status.setText("Could not resume: " + e.getMessage()); }
     }
+
+    /** Opens the existing production screen for the saved checkpoint; it does not fake-complete a stage. */
+    private void openStageTool(String id) {
+        try {
+            JSONArray projects = ProjectQueueStore.list(this);
+            for (int i = 0; i < projects.length(); i++) {
+                JSONObject p = projects.getJSONObject(i);
+                if (!id.equals(p.optString("id"))) continue;
+                String stage = p.optString("stage", "images");
+                Intent next;
+                if ("images".equals(stage)) {
+                    next = new Intent(this, SceneImageAutomationActivity.class);
+                    String story = getSharedPreferences("mythrix_one_command_draft", MODE_PRIVATE).getString("source", "");
+                    if (!story.trim().isEmpty()) next.putExtra("mythrix_story", story);
+                } else if ("tts".equals(stage)) {
+                    next = new Intent(this, OfflineNarrationExportActivity.class);
+                } else {
+                    next = new Intent(this, ImageSlideshowActivity.class);
+                }
+                next.putExtra("mythrix_queue_project_id", id);
+                startActivity(next);
+                status.setText("Project: " + p.optString("title") + " • " + stage + " tool খোলা হয়েছে। কাজ শেষে Queue-তে ফিরে checkpoint update করো।");
+                return;
+            }
+            status.setText("Project পাওয়া যায়নি। Queue Refresh করো।");
+        } catch (Exception e) { status.setText("Production tool খোলা যায়নি: " + e.getMessage()); }
+    }
+
 }
