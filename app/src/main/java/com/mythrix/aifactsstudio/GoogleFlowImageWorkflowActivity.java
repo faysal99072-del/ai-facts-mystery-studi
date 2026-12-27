@@ -193,7 +193,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         page.addView(status);
 
         TextView privacy = new TextView(this);
-        privacy.setText("Import করা ছবি অ্যাপের private storage-এ রাখা হবে। Scene অনুযায়ী ছবির ক্রম বজায় রাখতে প্রথমে Scene 1 থেকে ধারাবাহিকভাবে ছবি import করো। সর্বোচ্চ ২৪০টি ছবি।");
+        privacy.setText("Import করা ছবি অ্যাপের private storage-এ রাখা হবে। Scene অনুযায়ী ছবির ক্রম বজায় রাখতে প্রথমে Scene 1 থেকে ধারাবাহিকভাবে ছবি import করো। সর্বোচ্চ ১৮০টি ছবি (৩০ মিনিট × ৬ Scene)।");
         privacy.setTextColor(Color.GRAY);
         privacy.setPadding(0, dp(8), 0, 0);
         page.addView(privacy);
