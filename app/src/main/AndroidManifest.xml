@@ -16,6 +16,7 @@
             android:exported="false" />
 
         <activity android:name=".AiSettingsActivity" android:exported="false" />
+        <activity android:name=".ProductionQueueActivity" android:exported="false" />
         <activity android:name=".ImageApiBatchActivity" android:exported="false" />\n        <activity android:name=".SceneImageAutomationActivity" android:exported="false" />
         <activity android:name=".DailyCreatorIntelligenceActivity" android:exported="false" />
 
