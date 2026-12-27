@@ -18,7 +18,7 @@ import java.util.Locale;
 public class MonetizationAuditActivity extends Activity {
     private EditText script, analysis, visualNotes;
     private CheckBox rights, attribution, originalCommentary, usefulContext,
-        audienceEngagement, narrationReviewed, humanIntroOutro, uniqueVisuals;
+        audienceEngagement, narrationReviewed, humanIntroOutro, uniqueVisuals, contextReview;
     private TextView result;
     private SharedPreferences prefs;
 
@@ -60,8 +60,7 @@ public class MonetizationAuditActivity extends Activity {
 
         addLabel(page, "HUMAN VALUE • 20 POINTS");
         audienceEngagement = check(page, "শুরু / মাঝখান / শেষে স্বাভাবিক দর্শক-প্রশ্ন বা engagement রেখেছি (10)");
-        CheckBox context = check(page, "তথ্য বা দাবির প্রেক্ষাপট যাচাই করেছি (10)");
-        context.setTag("context");
+        contextReview = check(page, "তথ্য বা দাবির প্রেক্ষাপট যাচাই করেছি (10)");
 
         addLabel(page, "COPYRIGHT WORKFLOW • 20 POINTS");
         rights = check(page, "ব্যবহৃত গল্প, ছবি, সংগীত ও assets-এর প্রয়োজনীয় permission / license যাচাই করেছি (12)");
@@ -79,7 +78,7 @@ public class MonetizationAuditActivity extends Activity {
         Button load = new Button(this); load.setText("One-Command Draft থেকে Script Load");
         load.setAllCaps(false); load.setOnClickListener(v -> loadDraft()); page.addView(load, params());
         Button score = new Button(this); score.setText("CHECK VIDEO • SCORE");
-        score.setAllCaps(false); score.setOnClickListener(v -> calculate(context)); page.addView(score, params());
+        score.setAllCaps(false); score.setOnClickListener(v -> calculate()); page.addView(score, params());
 
         result = label("এখনো audit করা হয়নি।");
         result.setTextColor(Color.WHITE); result.setTextSize(16);
@@ -134,10 +133,10 @@ public class MonetizationAuditActivity extends Activity {
         }
         return repeated;
     }
-    private void calculate(CheckBox context) {
+    private void calculate() {
         String text = script.getText().toString().trim();
         int originality = (originalCommentary.isChecked() ? 15 : 0) + (usefulContext.isChecked() ? 10 : 0);
-        int human = (audienceEngagement.isChecked() ? 10 : 0) + (context.isChecked() ? 10 : 0);
+        int human = (audienceEngagement.isChecked() ? 10 : 0) + (contextReview.isChecked() ? 10 : 0);
         int copyright = (rights.isChecked() ? 12 : 0) + (attribution.isChecked() ? 8 : 0);
         int narration = (humanIntroOutro.isChecked() ? 8 : 0) + (narrationReviewed.isChecked() ? 7 : 0);
         int visuals = uniqueVisuals.isChecked() ? 10 : 0;
@@ -176,6 +175,7 @@ public class MonetizationAuditActivity extends Activity {
         narrationReviewed.setChecked(prefs.getBoolean("narration", false));
         humanIntroOutro.setChecked(prefs.getBoolean("intro", false));
         uniqueVisuals.setChecked(prefs.getBoolean("visuals", false));
+        contextReview.setChecked(prefs.getBoolean("context", false));
     }
     private void saveDraft() {
         if (script == null) return;
@@ -189,7 +189,8 @@ public class MonetizationAuditActivity extends Activity {
             .putBoolean("attribution", attribution.isChecked())
             .putBoolean("narration", narrationReviewed.isChecked())
             .putBoolean("intro", humanIntroOutro.isChecked())
-            .putBoolean("visuals", uniqueVisuals.isChecked()).apply();
+            .putBoolean("visuals", uniqueVisuals.isChecked())
+            .putBoolean("context", contextReview.isChecked()).apply();
     }
     @Override protected void onPause() { super.onPause(); saveDraft(); }
 }
