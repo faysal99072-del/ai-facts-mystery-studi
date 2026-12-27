@@ -77,7 +77,7 @@ public class SceneImageAutomationActivity extends Activity {
                     +"Preserve each named character's face, hair, age, outfit and colors consistently across scenes. "
                     +"Describe visible action, setting, camera framing, lighting and emotion. "
                     +"Keep content suitable for a general audience; do not add events absent from the story. "
-                    +"Avoid text, captions, speech bubbles, logos and watermarks. STORY:\\n"+source;
+                    +"Avoid text, captions, speech bubbles, logos and watermarks. STORY:\n"+source;
                 JSONObject part=new JSONObject().put("text",instruction);
                 JSONObject body=new JSONObject().put("contents",new JSONArray().put(
                     new JSONObject().put("parts",new JSONArray().put(part))));
@@ -100,13 +100,13 @@ public class SceneImageAutomationActivity extends Activity {
                 JSONArray parts=candidates.getJSONObject(0).getJSONObject("content").getJSONArray("parts");
                 String text=parts.getJSONObject(0).optString("text","").trim();
                 ArrayList<String> clean=new ArrayList<>();
-                for(String line:text.split("\\r?\\n")) {
+                for(String line:text.split("\r?\n")) {
                     String p=line.trim().replaceFirst("^([0-9]+[.)、:-]\\s*)","");
                     if(p.length()>20) clean.add(p);
                     if(clean.size()==20) break;
                 }
                 if(clean.isEmpty()) throw new Exception("No usable prompts returned. Try a shorter story section.");
-                String result=android.text.TextUtils.join("\\n",clean);
+                String result=android.text.TextUtils.join("\n",clean);
                 runOnUiThread(() -> { prompts.setText(result); status.setText(clean.size()+" scene prompts ready. Review/edit, then generate."); analyze.setEnabled(true); });
             } catch(Exception e) {
                 runOnUiThread(() -> {status.setText("Scene analysis failed: "+e.getMessage()); analyze.setEnabled(true);});
@@ -117,7 +117,7 @@ public class SceneImageAutomationActivity extends Activity {
     private void generateImages() {
         String raw=prompts.getText().toString().trim();
         if(raw.isEmpty()){status.setText("Generate or paste scene prompts first.");return;}
-        String[] lines=raw.split("\\r?\\n");
+        String[] lines=raw.split("\r?\n");
         ArrayList<String> list=new ArrayList<>();
         for(String s:lines) if(s.trim().length()>20 && list.size()<20) list.add(s.trim());
         if(list.isEmpty()){status.setText("No valid prompts found.");return;}
@@ -129,11 +129,11 @@ public class SceneImageAutomationActivity extends Activity {
                 runOnUiThread(() -> status.setText("Generating scene "+index+" of "+list.size()+"..."));
                 try {
                     File image=ImageGenerationClient.generate(this,list.get(i));
-                    ok++; report.append("Scene ").append(index).append(": ").append(image.getAbsolutePath()).append("\\n");
-                } catch(Exception e){report.append("Scene ").append(index).append(" FAILED: ").append(e.getMessage()).append("\\n");}
+                    ok++; report.append("Scene ").append(index).append(": ").append(image.getAbsolutePath()).append("\n");
+                } catch(Exception e){report.append("Scene ").append(index).append(" FAILED: ").append(e.getMessage()).append("\n");}
             }
             final int completed=ok; final String details=report.toString();
-            runOnUiThread(() -> {status.setText("Finished: "+completed+"/"+list.size()+" images saved in app storage.\\n"+details);generate.setEnabled(true);analyze.setEnabled(true);});
+            runOnUiThread(() -> {status.setText("Finished: "+completed+"/"+list.size()+" images saved in app storage.\n"+details);generate.setEnabled(true);analyze.setEnabled(true);});
         });
     }
 
