@@ -205,13 +205,13 @@ public class OfflineNarrationExportActivity extends Activity {
         page.addView(languageLabel);
 
         languageChoice = new Spinner(this);
-        String[] languages = {"Hindi (India)", "English (US)", "Bengali (Bangladesh)"};
+        String[] languages = {"Hindi (India)", "English (US)"};
         ArrayAdapter<String> languageAdapter = new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_item, languages);
         languageAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         languageChoice.setAdapter(languageAdapter);
         android.content.SharedPreferences voicePrefs = getSharedPreferences("mythrix_tts_voice", MODE_PRIVATE);
-        languageChoice.setSelection(Math.max(0, Math.min(2, voicePrefs.getInt("languageIndex", 0))));
+        languageChoice.setSelection(Math.max(0, Math.min(1, voicePrefs.getInt("languageIndex", 0))));
         languageChoice.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
                 voicePrefs.edit().putInt("languageIndex", position).apply();
@@ -620,7 +620,7 @@ public class OfflineNarrationExportActivity extends Activity {
         }
         installedOfflineVoices.clear();
         int selected = languageChoice == null ? 0 : languageChoice.getSelectedItemPosition();
-        final Locale requested = Locale.forLanguageTag(selected == 1 ? "en-US" : (selected == 2 ? "bn-BD" : "hi-IN"));
+        final Locale requested = Locale.forLanguageTag(selected == 1 ? "en-US" : "hi-IN");
         ArrayAdapter<String> loading = new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_item, new String[] {"Installed Offline voice পরীক্ষা হচ্ছে..."});
         loading.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
