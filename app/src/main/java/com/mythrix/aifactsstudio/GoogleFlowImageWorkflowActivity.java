@@ -85,7 +85,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         page.addView(title);
 
         TextView note = new TextView(this);
-        note.setText("ভিডিওর দৈর্ঘ্য: " + targetDurationMinutes + " মিনিট। প্রতি মিনিটে ৭–১০টি STILL IMAGE (ডিফল্ট ৮টি) তৈরি হবে। Google Flow-তে Image mode নির্বাচন করে Nano Banana 3 model দিয়ে ছবি তৈরি করো। একই চরিত্র ধরে রাখতে Reference Image attach করো, তারপর তৈরি ছবি এখানে Import করো। অ্যাপ Flow-তে নিজে থেকে ছবি বা Reference attach করে না।");
+        note.setText("ভিডিওর দৈর্ঘ্য: " + targetDurationMinutes + " মিনিট। প্রতি মিনিটে ঠিক ৬টি Scene Image তৈরি হবে—প্রতিটি Scene প্রায় ১০ সেকেন্ড। Google Flow-তে Image mode নির্বাচন করে ছবি তৈরি করো। একই চরিত্র ধরে রাখতে Reference Image attach করো, তারপর Scene 1 থেকে ক্রমানুসারে ছবি Import করো। অ্যাপ Flow-তে নিজে থেকে ছবি বা Reference attach করে না।");
         note.setTextColor(Color.LTGRAY);
         note.setPadding(0, dp(12), 0, dp(14));
         page.addView(note);
@@ -383,7 +383,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             try {
                 String prompt =
                     "You are a professional storyboard artist creating ORIGINAL STILL IMAGE prompts for a manhwa recap video. " +
-                    "Target video duration is " + targetDurationMinutes + " minutes. Create exactly " + (targetDurationMinutes * 8) + " distinct still-image scenes by default (8 images per minute); acceptable range is " + (targetDurationMinutes * 7) + " to " + (targetDurationMinutes * 10) + " total images. Distribute scenes evenly across the entire runtime, about 7.5 seconds per image at the default. Never create fewer than 7 or more than 10 images per minute. " +
+                    "Target video duration is " + targetDurationMinutes + " minutes. Create EXACTLY " + (targetDurationMinutes * 6) + " distinct still-image scenes: exactly 6 scenes per minute, each scene planned for 10 seconds. Number every scene sequentially from SCENE 1 to SCENE " + (targetDurationMinutes * 6) + ". Distribute the scenes evenly across the full narration and preserve chronological story order. Do not add extra scenes or omit any minute. " +
                     "Return ONLY plain text in this exact repeated format: SCENE 1: [one detailed image prompt] then a new line SCENE 2: [prompt]. " +
                     "Each prompt must describe one single static frame, not a video, animation, camera movement, or sequence. " +
                     "Use 16:9 landscape composition, cinematic manhwa illustration, clear subject and background, expressive but non-graphic visuals. " +
@@ -582,8 +582,8 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
             status.setText("আগে Gemini দিয়ে scene image prompts তৈরি করো।");
             return;
         }
-        if (scenePrompts.size() > 240) {
-            status.setText("এই workflow সর্বোচ্চ ২৪০টি scene সমর্থন করে।");
+        if (scenePrompts.size() > 180) {
+            status.setText("এই workflow সর্বোচ্চ ১৮০টি scene সমর্থন করে (৩০ মিনিট × ৬ Scene)।");
             return;
         }
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -623,7 +623,7 @@ public class GoogleFlowImageWorkflowActivity extends Activity {
         }
         final ArrayList<Uri> work = new ArrayList<>(selected);
         final int firstScene = firstMissingScene();
-        final int available = Math.max(0, Math.min(240 - importedPaths.size(), scenePrompts.size() - importedPaths.size()));
+        final int available = Math.max(0, Math.min(180 - importedPaths.size(), scenePrompts.size() - importedPaths.size()));
         if (firstScene < 1 || available == 0) {
             status.setText("সব Scene Image ইতিমধ্যে Import করা হয়েছে।");
             return;
