@@ -132,6 +132,11 @@ public class MainActivity extends Activity {
             startActivity(settings);
         });
 
+        addLabel("PRODUCTION MANAGEMENT");
+        addButton("PRODUCTION QUEUE • RESUME / RETRY", v -> {
+            startActivity(new Intent(this, ProductionQueueActivity.class));
+        });
+
         addLabel("MORE VIDEO TOOLS");
         addButton("CREATE IMAGE + NARRATION SLIDESHOW MP4", v -> {
             Intent slideshow = new Intent(this, ImageSlideshowActivity.class);
