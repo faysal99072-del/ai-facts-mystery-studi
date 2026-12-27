@@ -158,7 +158,11 @@ public class MainActivity extends Activity {
             startActivity(story);
         });
 
-        addButton("MONETIZATION-FRIENDLY VIDEO AUDIT", v -> {\n            startActivity(new Intent(this, MonetizationAuditActivity.class));\n        });\n\n        addButton("ONE-COMMAND VIDEO CREATOR", v -> {
+        addButton("MONETIZATION-FRIENDLY VIDEO AUDIT", v -> {
+            startActivity(new Intent(this, MonetizationAuditActivity.class));
+        });
+
+        addButton("ONE-COMMAND VIDEO CREATOR", v -> {
             Intent creator = new Intent(this, OneCommandVideoActivity.class);
             startActivity(creator);
         });
