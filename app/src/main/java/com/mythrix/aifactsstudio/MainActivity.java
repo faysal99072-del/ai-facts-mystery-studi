@@ -117,7 +117,13 @@ public class MainActivity extends Activity {
 
         addLabel("MULTI IMAGE GENERATION • API ENGINE");
         addButton("AUTO SCENE → IMAGE WORKFLOW", v -> {
-            Intent auto = new Intent(this, SceneImageAutomationActivity.class);\n            String source = narrationText.getText().toString().trim();\n            if (source.isEmpty()) source = chapterText.getText().toString();\n            auto.putExtra("mythrix_story", source);\n            startActivity(auto);\n        });\n        addButton("GENERATE MANHWA IMAGES • BATCH", v -> {
+            Intent auto = new Intent(this, SceneImageAutomationActivity.class);
+            String source = narrationText.getText().toString().trim();
+            if (source.isEmpty()) source = chapterText.getText().toString();
+            auto.putExtra("mythrix_story", source);
+            startActivity(auto);
+        });
+        addButton("GENERATE MANHWA IMAGES • BATCH", v -> {
             Intent images = new Intent(this, ImageApiBatchActivity.class);
             startActivity(images);
         });
