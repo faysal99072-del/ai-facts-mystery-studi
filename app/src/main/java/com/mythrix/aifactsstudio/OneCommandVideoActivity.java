@@ -682,13 +682,15 @@ public class OneCommandVideoActivity extends Activity {
             "NARRATION LANGUAGE\n" + (language.isEmpty() ? "Not specified" : language) + "\n\n" +
             "SOURCE STORY\n" + source + "\n\n" +
             "PRODUCTION PIPELINE\n" +
-            "1. Analyze source and create an original narration script.\n" +
-            "2. Review names, continuity, facts and monetization risks.\n" +
-            "3. Create a scene-by-scene visual plan.\n" +
-            "4. Generate or select licensed visual assets.\n" +
-            "5. Create narration and synchronized subtitles.\n" +
-            "6. Assemble video, audio, transitions and captions.\n" +
-            "7. Render and validate the final MP4.\n\n" +
+            "1. Analyze the source; identify characters, motivations supported by evidence, conflicts, clues and turning points.\n" +
+            "2. Write a fresh original script in the creator's own structure and wording; never simply read or closely paraphrase the source.\n" +
+            "3. Integrate substantial source-grounded commentary, character and event analysis, interpretation, critique and useful context throughout.\n" +
+            "4. Add a natural host-style opening, occasional scene-specific viewer interaction, and a meaningful closing question.\n" +
+            "5. Create original scene-by-scene visual storytelling with consistent AI-generated Manhwa characters and settings; do not copy source panels.\n" +
+            "6. Plan subtle zoom, pan, scene changes and transitions only where they support the story; effects alone do not make content original.\n" +
+            "7. Create narration, review pronunciation and emotion, and synchronize subtitles with the final voice track.\n" +
+            "8. Run separate Reused Content and copyright/permission reviews; flag uncertain rights for human review.\n" +
+            "9. Assemble and quality-check the video, then render and validate the final MP4.\n\n" +
             "CURRENT STATUS\n" +
             "Project brief prepared. AI service connection, asset sourcing and full MP4 rendering are not yet connected in this app.\n";
 
@@ -786,10 +788,13 @@ public class OneCommandVideoActivity extends Activity {
             "4. Preserve the source meaning and character names. Do not invent events, dialogue, powers or relationships. Mark uncertainty instead of guessing.\n" +
             "5. Start with a compelling, accurate hook; avoid robotic introductions and repetitive filler.\n" +
             "6. Add brief natural transitions and occasional viewer-engagement questions without begging for likes or subscriptions.\n" +
-            "7. Create a scene-by-scene plan with narration excerpt, visual direction, character continuity notes and approximate duration.\n" +
-            "8. Suggest original or properly licensed visuals. Do not copy panels or long passages from copyrighted source material.\n" +
-            "9. Add subtitle text aligned to narration and flag any timing that must be checked against the final voice track.\n" +
-            "10. Finish with a quality checklist for names, continuity, factual accuracy, audio, subtitles and export.\n\n" +
+            "7. Create a scene-by-scene plan with narration excerpt, original visual direction, character continuity notes, approximate duration and a suitable subtle zoom/pan/transition.\n" +
+            "8. Use original AI-generated Manhwa visuals for this workflow; do not use stock footage or copy source panels. Keep character designs and clothing consistent across scenes.\n" +
+            "9. Add substantial, specific creator commentary and critical analysis throughout: explain character choices, consequences, clues, themes and strengths or weaknesses without inventing facts or motives.\n" +
+            "10. Include a natural host opening, scene-specific audience interaction at suitable moments, and a story-related closing question; avoid repetitive engagement lines.\n" +
+            "11. Add subtitle text aligned to narration and flag any timing that must be checked against the final voice track.\n" +
+            "12. Run two separate reviews: YouTube Reused Content suitability (original contribution, meaningful transformation, repetitive/template-like output) and copyright/permission (source rights, panels, text, music and assets). Neither review guarantees monetization or legal clearance.\n" +
+            "13. Finish with a creator quality checklist for names, continuity, accuracy, originality, rights, audio, subtitles and export.\n\n" +
             "OUTPUT ORDER\n" +
             "A. Story summary and character list\n" +
             "B. Final narration script\n" +
