@@ -115,6 +115,16 @@ public class MainActivity extends Activity {
             startActivity(workspace);
         });
 
+        addLabel("MULTI IMAGE GENERATION • API ENGINE");
+        addButton("GENERATE MANHWA IMAGES • BATCH", v -> {
+            Intent images = new Intent(this, ImageApiBatchActivity.class);
+            startActivity(images);
+        });
+        addButton("IMAGE API SETTINGS • GEMINI / HUGGING FACE", v -> {
+            Intent settings = new Intent(this, AiSettingsActivity.class);
+            startActivity(settings);
+        });
+
         addLabel("MORE VIDEO TOOLS");
         addButton("CREATE IMAGE + NARRATION SLIDESHOW MP4", v -> {
             Intent slideshow = new Intent(this, ImageSlideshowActivity.class);
