@@ -5,20 +5,35 @@ import android.os.Bundle;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.widget.*;
+import android.content.SharedPreferences;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * Sequential image generation queue.
+ * One request is processed at a time to keep peak memory use low on Android phones.
+ */
 public class ImageApiBatchActivity extends Activity {
+    private static final int MAX_BATCH = 480;
+    private static final String PREFS = "mythrix_image_batch";
     private EditText prompts;
     private TextView status;
     private Button startButton;
+    private Button resumeButton;
     private ProgressBar progress;
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
     private volatile boolean running = false;
-    private int dp(int n) { return (int)(n * getResources().getDisplayMetrics().density + 0.5f); }
+    private SharedPreferences saved;
+
+    private int dp(int n) {
+        return (int)(n * getResources().getDisplayMetrics().density + 0.5f);
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        saved = getSharedPreferences(PREFS, MODE_PRIVATE);
+
         ScrollView scroll = new ScrollView(this);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -27,92 +42,174 @@ public class ImageApiBatchActivity extends Activity {
         scroll.addView(page);
 
         TextView title = new TextView(this);
-        title.setText("MYTHRIX • MULTI IMAGE GENERATOR");
-        title.setTextColor(Color.WHITE); title.setTextSize(20);
-        title.setGravity(Gravity.CENTER); title.setTypeface(null,1);
+        title.setText("MYTHRIX • SMART IMAGE BATCH");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(20);
+        title.setGravity(Gravity.CENTER);
+        title.setTypeface(null,1);
         page.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("প্রতি লাইনে একটি Scene prompt লেখো। একবারে সর্বোচ্চ ২০টি ছবি ধারাবাহিকভাবে তৈরি হবে। API provider-এর quota বা billing প্রযোজ্য হতে পারে। Generate চাপলে request শুরু হবে।");
-        info.setTextColor(Color.LTGRAY); info.setPadding(0,dp(12),0,dp(12));
+        info.setText("প্রতি লাইনে একটি scene prompt দাও। এক batch-এ সর্বোচ্চ ৪৮০টি prompt রাখা যাবে। ফোনের RAM বাঁচাতে একবারে একটি image request চলবে; প্রতিটি ছবি তৈরি হলে সঙ্গে সঙ্গে storage-এ save হবে। API provider-এর quota, rate limit বা billing প্রযোজ্য হতে পারে—৪৮০টি request বিনামূল্যে হবে এমন নিশ্চয়তা নেই।");
+        info.setTextColor(Color.LTGRAY);
+        info.setPadding(0,dp(12),0,dp(12));
         page.addView(info);
 
         prompts = new EditText(this);
-        prompts.setTextColor(Color.WHITE); prompts.setHintTextColor(Color.GRAY);
+        prompts.setTextColor(Color.WHITE);
+        prompts.setHintTextColor(Color.GRAY);
         prompts.setHint("Scene 1: ...\nScene 2: ...\nScene 3: ...");
-        prompts.setGravity(Gravity.TOP); prompts.setMinLines(9);
+        prompts.setGravity(Gravity.TOP);
+        prompts.setMinLines(10);
         prompts.setPadding(dp(12),dp(12),dp(12),dp(12));
         page.addView(prompts,new LinearLayout.LayoutParams(-1,-2));
 
         progress = new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(20); progress.setProgress(0);
+        progress.setMax(MAX_BATCH);
+        progress.setProgress(0);
         page.addView(progress,new LinearLayout.LayoutParams(-1,-2));
 
         status = new TextView(this);
-        status.setTextColor(Color.WHITE); status.setText("Ready.");
-        status.setPadding(0,dp(12),0,dp(12)); page.addView(status);
+        status.setTextColor(Color.WHITE);
+        status.setText("Ready. Add prompts or resume a saved batch.");
+        status.setPadding(0,dp(12),0,dp(12));
+        page.addView(status);
 
         startButton = new Button(this);
         startButton.setText("GENERATE IMAGE BATCH");
         startButton.setAllCaps(false);
-        startButton.setOnClickListener(v -> startBatch());
+        startButton.setOnClickListener(v -> startNewBatch());
         page.addView(startButton);
 
+        resumeButton = new Button(this);
+        resumeButton.setText("RESUME SAVED BATCH");
+        resumeButton.setAllCaps(false);
+        resumeButton.setOnClickListener(v -> resumeBatch());
+        page.addView(resumeButton);
+
         Button settings = new Button(this);
-        settings.setText("OPEN IMAGE API SETTINGS"); settings.setAllCaps(false);
+        settings.setText("OPEN IMAGE API SETTINGS");
+        settings.setAllCaps(false);
         settings.setOnClickListener(v -> startActivity(new android.content.Intent(this,AiSettingsActivity.class)));
         page.addView(settings);
 
         Button back = new Button(this);
-        back.setText("BACK"); back.setAllCaps(false); back.setOnClickListener(v -> finish());
+        back.setText("BACK");
+        back.setAllCaps(false);
+        back.setOnClickListener(v -> finish());
         page.addView(back);
 
         setContentView(scroll);
+        String draft = saved.getString("prompts", "");
+        if (!draft.isEmpty()) {
+            prompts.setText(draft);
+            int next = saved.getInt("next_index", 0);
+            int total = countPrompts(draft);
+            progress.setMax(Math.max(1,total));
+            progress.setProgress(Math.min(next,total));
+            status.setText("Saved batch found: " + total + " prompts; next item " + (next + 1) + ".");
+        }
+        resumeButton.setEnabled(!draft.trim().isEmpty() && saved.getInt("next_index",0) < countPrompts(draft));
     }
 
-    private void startBatch() {
+    private int countPrompts(String raw) {
+        int count = 0;
+        for (String line : raw.split("\\r?\\n")) if (!line.trim().isEmpty()) count++;
+        return count;
+    }
+
+    private ArrayList<String> parsePrompts(String raw) {
+        ArrayList<String> items = new ArrayList<>();
+        for (String line : raw.split("\\r?\\n")) {
+            if (!line.trim().isEmpty()) items.add(line.trim());
+        }
+        return items;
+    }
+
+    private void startNewBatch() {
         if (running) return;
         String raw = prompts.getText().toString().trim();
-        if (raw.isEmpty()) { Toast.makeText(this,"প্রথমে Scene prompt দাও।",Toast.LENGTH_SHORT).show(); return; }
-        String[] lines = raw.split("\\r?\\n");
-        java.util.ArrayList<String> items = new java.util.ArrayList<>();
-        for (String line : lines) if (!line.trim().isEmpty()) items.add(line.trim());
-        if (items.isEmpty()) return;
-        if (items.size() > 20) {
-            Toast.makeText(this,"এক batch-এ সর্বোচ্চ ২০টি prompt দেওয়া যাবে।",Toast.LENGTH_LONG).show(); return;
+        if (raw.isEmpty()) {
+            Toast.makeText(this,"প্রথমে Scene prompt দাও।",Toast.LENGTH_SHORT).show();
+            return;
         }
-        running = true; cancelled.set(false);
+        ArrayList<String> items = parsePrompts(raw);
+        if (items.isEmpty()) return;
+        if (items.size() > MAX_BATCH) {
+            Toast.makeText(this,"এক batch-এ সর্বোচ্চ ৪৮০টি prompt দেওয়া যাবে।",Toast.LENGTH_LONG).show();
+            return;
+        }
+        saved.edit().putString("prompts",raw).putInt("next_index",0)
+            .putString("report","").apply();
+        runBatch(items,0,"");
+    }
+
+    private void resumeBatch() {
+        if (running) return;
+        String raw = saved.getString("prompts","");
+        ArrayList<String> items = parsePrompts(raw);
+        if (items.isEmpty()) {
+            status.setText("কোনো saved batch পাওয়া যায়নি।");
+            return;
+        }
+        int next = Math.max(0,Math.min(saved.getInt("next_index",0),items.size()));
+        if (next >= items.size()) {
+            status.setText("এই batch-এর সব prompt ইতিমধ্যে process হয়েছে। নতুন batch শুরু করো।");
+            return;
+        }
+        runBatch(items,next,saved.getString("report",""));
+    }
+
+    private void runBatch(ArrayList<String> items,int startAt,String previousReport) {
+        running = true;
+        cancelled.set(false);
         startButton.setText("CANCEL BATCH");
-        startButton.setOnClickListener(v -> { cancelled.set(true); status.setText("Cancelling after current request..."); });
-        progress.setMax(items.size()); progress.setProgress(0);
-        status.setText("Starting " + items.size() + " image requests...");
+        startButton.setOnClickListener(v -> {
+            cancelled.set(true);
+            status.setText("Cancelling after the current image request...");
+        });
+        resumeButton.setEnabled(false);
+        progress.setMax(items.size());
+        progress.setProgress(startAt);
+        status.setText("Starting at image " + (startAt + 1) + " of " + items.size() + "...");
+
         new Thread(() -> {
-            int success = 0; StringBuilder files = new StringBuilder();
-            for (int i=0;i<items.size();i++) {
+            int success = 0;
+            StringBuilder report = new StringBuilder(previousReport == null ? "" : previousReport);
+            int next = startAt;
+            for (int i=startAt;i<items.size();i++) {
                 if (cancelled.get()) break;
                 final int current=i+1;
-                runOnUiThread(() -> status.setText("Generating image " + current + " of " + items.size()));
+                runOnUiThread(() -> status.setText("Generating image " + current + " of " + items.size()
+                    + " • one request at a time"));
                 try {
                     File file = ImageGenerationClient.generate(this,items.get(i));
                     success++;
-                    files.append("\n").append(current).append(". ").append(file.getAbsolutePath());
+                    report.append("\n").append(current).append(". SAVED: ").append(file.getAbsolutePath());
                 } catch(Exception e) {
-                    files.append("\n").append(current).append(". FAILED: ").append(e.getMessage());
+                    report.append("\n").append(current).append(". FAILED: ").append(e.getMessage());
                 }
-                final int done=i+1;
+                next = i + 1;
+                final int done=next;
+                final String snapshot=report.toString();
+                saved.edit().putInt("next_index",done).putString("report",snapshot).apply();
                 runOnUiThread(() -> progress.setProgress(done));
             }
             final int completed=success;
-            final String report=files.toString();
+            final int nextIndex=next;
+            final String details=report.toString();
             final boolean wasCancelled=cancelled.get();
             runOnUiThread(() -> {
-                running=false; startButton.setText("GENERATE IMAGE BATCH");
-                startButton.setOnClickListener(v -> startBatch());
-                status.setText((wasCancelled?"Batch cancelled. ":"Batch finished. ")
-                    + completed + " of " + items.size() + " images saved.\n"
-                    + "Output folder: " + getFilesDir() + "/generated_images\n" + report);
+                running=false;
+                startButton.setText("GENERATE IMAGE BATCH");
+                startButton.setOnClickListener(v -> startNewBatch());
+                resumeButton.setEnabled(nextIndex < items.size());
+                status.setText((wasCancelled ? "Batch paused/cancelled. " : "Batch finished. ")
+                    + completed + " images saved in this run; " + nextIndex + " of " + items.size()
+                    + " prompts processed.\nOutput folder: " + getFilesDir() + "/generated_images\n"
+                    + "Use RESUME SAVED BATCH to continue after a cancellation.\n" + details);
             });
-        },"MythrixImageBatch").start();
+        },"MythrixSequentialImageBatch").start();
     }
 
     @Override protected void onDestroy() {
