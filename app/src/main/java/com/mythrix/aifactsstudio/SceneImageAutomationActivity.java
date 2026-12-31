@@ -71,12 +71,13 @@ public class SceneImageAutomationActivity extends Activity {
                 if(key.trim().isEmpty()) throw new Exception("Add Gemini API key in Image API Settings first.");
                 String model=getSharedPreferences("mythrix_ai_settings",MODE_PRIVATE)
                         .getString("gemini_model","gemini-3.5-flash-lite");
-                String instruction="Read the story and split it into the 5 to 20 most visually important sequential scenes. "
-                    +"Return ONLY one prompt per line, no numbering, no markdown, no explanations. "
-                    +"Each line must be a standalone detailed 16:9 Korean manhwa/webtoon illustration prompt. "
-                    +"Preserve each named character's face, hair, age, outfit and colors consistently across scenes. "
-                    +"Describe visible action, setting, camera framing, lighting and emotion. "
-                    +"Keep content suitable for a general audience; do not add events absent from the story. "
+                String instruction="Read the story and divide it into groups of exactly six sequential visual moments per generated image. Create 1 to 4 composite-image prompts depending on story length. "
+                    +"Return ONLY one prompt per line, no numbering, markdown or explanations. "
+                    +"Each prompt must request ONE single 16:9 image laid out as a clean 3-column by 2-row grid of exactly SIX equal-sized sequential Korean manhwa/webtoon panels. "
+                    +"Panel order: top-left, top-middle, top-right, bottom-left, bottom-middle, bottom-right. No gutters, borders or extra panels; each panel must be independently crop-ready. "
+                    +"Preserve every character's face, hairstyle, age, outfit and colors identically across all six panels and across prompts. "
+                    +"Show six distinct consecutive moments with clear progression and consistent locations. Do not combine moments into fewer panels. "
+                    +"Keep content suitable for a general audience; do not add events absent from the story. No captions, text, speech bubbles, logos or watermarks. STORY:\n"+source; do not add events absent from the story. "
                     +"Avoid text, captions, speech bubbles, logos and watermarks. STORY:\n"+source;
                 JSONObject part=new JSONObject().put("text",instruction);
                 JSONObject body=new JSONObject().put("contents",new JSONArray().put(
@@ -129,7 +130,9 @@ public class SceneImageAutomationActivity extends Activity {
                 runOnUiThread(() -> status.setText("Generating scene "+index+" of "+list.size()+"..."));
                 try {
                     File image=ImageGenerationClient.generate(this,list.get(i));
-                    ok++; report.append("Scene ").append(index).append(": ").append(image.getAbsolutePath()).append("\n");
+                    ArrayList<File> panels=ImagePanelCropper.cropSix(this,image);
+                    ok++; report.append("Composite ").append(index).append(": ").append(image.getAbsolutePath()).append("\n");
+                    report.append("Six panels cropped: ").append(panels.size()).append("\n");
                 } catch(Exception e){report.append("Scene ").append(index).append(" FAILED: ").append(e.getMessage()).append("\n");}
             }
             final int completed=ok; final String details=report.toString();
