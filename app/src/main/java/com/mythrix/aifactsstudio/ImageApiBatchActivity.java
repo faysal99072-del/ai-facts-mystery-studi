@@ -184,8 +184,13 @@ public class ImageApiBatchActivity extends Activity {
                     + " • one request at a time"));
                 try {
                     File file = ImageGenerationClient.generate(this,items.get(i));
+                    java.util.ArrayList<File> panels = ImagePanelCropper.cropFour(this, file);
                     success++;
-                    report.append("\n").append(current).append(". SAVED: ").append(file.getAbsolutePath());
+                    report.append("\n").append(current).append(". COMPOSITE: ").append(file.getAbsolutePath());
+                    for (int p = 0; p < panels.size(); p++) {
+                        report.append("\n   PANEL ").append(p + 1).append(": ")
+                            .append(panels.get(p).getAbsolutePath());
+                    }
                 } catch(Exception e) {
                     report.append("\n").append(current).append(". FAILED: ").append(e.getMessage());
                 }
