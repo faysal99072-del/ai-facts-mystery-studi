@@ -35,7 +35,7 @@ public class AiSettingsActivity extends Activity {
         page.addView(geminiKey, params());
 
         page.addView(label("Gemini Text Model"));
-        geminiTextModel = edit(prefs.getString("gemini_model","gemini-3.5-flash-lite"));
+        geminiTextModel = edit(prefs.getString("gemini_model","gemini-2.5-flash-lite"));
         page.addView(geminiTextModel, params());
 
         page.addView(label("Gemini Image Model"));
@@ -127,7 +127,7 @@ public class AiSettingsActivity extends Activity {
             if (!h.isEmpty()) SecretStore.put(this,"hf_image_key",h);
             prefs.edit()
                 .putString("provider","gemini")
-                .putString("gemini_model",textModel.isEmpty()?"gemini-3.5-flash-lite":textModel)
+                .putString("gemini_model",textModel.isEmpty()?"gemini-2.5-flash-lite":textModel)
                 .putString("gemini_image_model",imageModel.isEmpty()?"gemini-2.5-flash-image":imageModel)
                 .putString("hf_image_model",hf.isEmpty()?"black-forest-labs/FLUX.1-schnell":hf)
                 .putString("image_primary",p)
