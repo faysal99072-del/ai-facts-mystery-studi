@@ -88,7 +88,7 @@ public class ImageApiBatchActivity extends Activity {
         page.addView(resumeButton);
 
         Button gallery = new Button(this);
-        gallery.setText("VIEW GENERATED 4-PANEL IMAGES");
+        gallery.setText("VIEW GENERATED 6-PANEL IMAGES");
         gallery.setAllCaps(false);
         gallery.setOnClickListener(v -> startActivity(new android.content.Intent(this, GeneratedPanelGalleryActivity.class)));
         page.addView(gallery);
@@ -195,7 +195,7 @@ public class ImageApiBatchActivity extends Activity {
                     report.append("\n").append(current).append(". COMPOSITE SAVED: ")
                         .append(file.getAbsolutePath());
                     try {
-                        java.util.ArrayList<File> panels = ImagePanelCropper.cropFour(this, file);
+                        java.util.ArrayList<File> panels = ImagePanelCropper.cropSix(this, file);
                         for (int p = 0; p < panels.size(); p++) {
                             report.append("\n   PANEL ").append(p + 1).append(": ")
                                 .append(panels.get(p).getAbsolutePath());
