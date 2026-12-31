@@ -87,6 +87,12 @@ public class ImageApiBatchActivity extends Activity {
         resumeButton.setOnClickListener(v -> resumeBatch());
         page.addView(resumeButton);
 
+        Button gallery = new Button(this);
+        gallery.setText("VIEW GENERATED 4-PANEL IMAGES");
+        gallery.setAllCaps(false);
+        gallery.setOnClickListener(v -> startActivity(new android.content.Intent(this, GeneratedPanelGalleryActivity.class)));
+        page.addView(gallery);
+
         Button settings = new Button(this);
         settings.setText("OPEN IMAGE API SETTINGS");
         settings.setAllCaps(false);
