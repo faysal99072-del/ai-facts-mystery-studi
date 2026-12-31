@@ -53,7 +53,7 @@ public final class ImageGenerationClient {
         String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
                 + model + ":generateContent";
         JSONObject part = new JSONObject().put("text",
-                "Create one polished 16:9 manhwa/webtoon illustration. Keep character design consistent. " + prompt);
+                "Create ONE 16:9 landscape composite image laid out as an exact 2-by-2 grid of FOUR separate sequential manhwa/webtoon scene panels. Each of the four quadrants must itself be a complete landscape 16:9 scene. Read panels in order: top-left, top-right, bottom-left, bottom-right. Show four different consecutive story moments, not four copies of one moment. Keep the same recurring characters identical across all panels: same face, hairstyle, age, clothing, colors, body proportions and accessories. Use clear straight panel boundaries and narrow dark gutters so each quadrant can be cropped separately. No captions, letters, logos, speech bubbles, watermarks, or panel numbers. Cinematic, detailed, professional manhwa art. " + prompt);
         JSONObject content = new JSONObject().put("parts", new JSONArray().put(part));
         JSONObject config = new JSONObject().put("responseModalities", new JSONArray().put("IMAGE"));
         JSONObject body = new JSONObject().put("contents", new JSONArray().put(content))
@@ -87,7 +87,7 @@ public final class ImageGenerationClient {
         String endpoint = "https://router.huggingface.co/hf-inference/models/" + model;
         JSONObject params = new JSONObject().put("width", 1024).put("height", 576);
         JSONObject body = new JSONObject().put("inputs",
-                "Manhwa webtoon illustration, cinematic panel, consistent character design. " + prompt)
+                "Create ONE 16:9 landscape composite image laid out as an exact 2-by-2 grid of FOUR separate sequential manhwa/webtoon scene panels. Each quadrant must itself be a complete landscape 16:9 scene. Read in order: top-left, top-right, bottom-left, bottom-right. Make each panel a different consecutive story moment. Keep recurring characters identical in face, hairstyle, age, clothing, colors, proportions and accessories. Add clear straight panel boundaries with narrow dark gutters for separate cropping. No text, captions, logos, speech bubbles, watermarks or panel numbers. Cinematic professional manhwa illustration. " + prompt)
                 .put("parameters", params);
         HttpURLConnection c = open(endpoint, "POST");
         c.setRequestProperty("Authorization", "Bearer " + key);
