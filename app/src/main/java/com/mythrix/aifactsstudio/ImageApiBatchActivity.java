@@ -175,6 +175,7 @@ public class ImageApiBatchActivity extends Activity {
 
         new Thread(() -> {
             int success = 0;
+            boolean stoppedOnError = false;
             StringBuilder report = new StringBuilder(previousReport == null ? "" : previousReport);
             int next = startAt;
             for (int i=startAt;i<items.size();i++) {
@@ -199,7 +200,12 @@ public class ImageApiBatchActivity extends Activity {
                     }
                 } catch(Exception e) {
                     report.append("\n").append(current).append(". GENERATION FAILED: ")
-                        .append(e.getMessage());
+                        .append(e.getMessage())
+                        .append(" • saved batch will retry this prompt on Resume.");
+                    next = i;
+                    stoppedOnError = true;
+                    saved.edit().putInt("next_index",next).putString("report",report.toString()).apply();
+                    break;
                 }
                 next = i + 1;
                 final int done=next;
@@ -211,12 +217,13 @@ public class ImageApiBatchActivity extends Activity {
             final int nextIndex=next;
             final String details=report.toString();
             final boolean wasCancelled=cancelled.get();
+            final boolean hadError=stoppedOnError;
             runOnUiThread(() -> {
                 running=false;
                 startButton.setText("GENERATE IMAGE BATCH");
                 startButton.setOnClickListener(v -> startNewBatch());
                 resumeButton.setEnabled(nextIndex < items.size());
-                status.setText((wasCancelled ? "Batch paused/cancelled. " : "Batch finished. ")
+                status.setText((wasCancelled ? "Batch paused/cancelled. " : hadError ? "Batch stopped on an error; Resume will retry that prompt. " : "Batch finished. ")
                     + completed + " images saved in this run; " + nextIndex + " of " + items.size()
                     + " prompts processed.\nOutput folder: " + getFilesDir() + "/generated_images\n"
                     + "Use RESUME SAVED BATCH to continue after a cancellation.\n" + details);
