@@ -24,7 +24,7 @@ public final class AiProviderClient {
 
     private static String generateInternal(Context context, String prompt, boolean useGoogleSearch) throws Exception {
         SharedPreferences prefs = context.getSharedPreferences("mythrix_ai_settings", Context.MODE_PRIVATE);
-        String model = prefs.getString("gemini_model", "gemini-3.5-flash-lite");
+        String model = prefs.getString("gemini_model", "gemini-2.5-flash-lite");
         String apiKey = SecretStore.get(context, "gemini_key");
         if (apiKey.trim().isEmpty()) {
             throw new Exception("AI Settings-এ Gemini API Key যোগ করো।");
