@@ -184,15 +184,22 @@ public class ImageApiBatchActivity extends Activity {
                     + " • one request at a time"));
                 try {
                     File file = ImageGenerationClient.generate(this,items.get(i));
-                    java.util.ArrayList<File> panels = ImagePanelCropper.cropFour(this, file);
                     success++;
-                    report.append("\n").append(current).append(". COMPOSITE: ").append(file.getAbsolutePath());
-                    for (int p = 0; p < panels.size(); p++) {
-                        report.append("\n   PANEL ").append(p + 1).append(": ")
-                            .append(panels.get(p).getAbsolutePath());
+                    report.append("\n").append(current).append(". COMPOSITE SAVED: ")
+                        .append(file.getAbsolutePath());
+                    try {
+                        java.util.ArrayList<File> panels = ImagePanelCropper.cropFour(this, file);
+                        for (int p = 0; p < panels.size(); p++) {
+                            report.append("\n   PANEL ").append(p + 1).append(": ")
+                                .append(panels.get(p).getAbsolutePath());
+                        }
+                    } catch(Exception cropError) {
+                        report.append("\n   CROP FAILED (composite is still saved): ")
+                            .append(cropError.getMessage());
                     }
                 } catch(Exception e) {
-                    report.append("\n").append(current).append(". FAILED: ").append(e.getMessage());
+                    report.append("\n").append(current).append(". GENERATION FAILED: ")
+                        .append(e.getMessage());
                 }
                 next = i + 1;
                 final int done=next;
